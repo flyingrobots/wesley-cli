@@ -159,7 +159,7 @@ export type CliDiagnostic =
   | { readonly code: "cli.invalid_token"; readonly tokenIndex: number }
   | { readonly code: "cli.missing_command"; readonly commandPrefix: string }
   | { readonly code: "cli.unknown_command"; readonly commandPrefix: string; readonly tokenIndex: number }
-  | { readonly code: "cli.unexpected_control"; readonly command: string; readonly tokenIndex: number }
+  | { readonly code: "cli.unexpected_control"; readonly command?: string; readonly commandPrefix?: string; readonly tokenIndex: number }
   | { readonly code: "cli.unknown_option"; readonly command: string; readonly tokenIndex: number }
   | { readonly code: "cli.duplicate_option"; readonly command: string; readonly field: string; readonly tokenIndex: number; readonly firstTokenIndex: number }
   | { readonly code: "cli.missing_value"; readonly command: string; readonly field: string; readonly tokenIndex: number }

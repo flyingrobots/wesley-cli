@@ -451,7 +451,7 @@ export function parseCli(argv: readonly string[]): ParseResult {
         return { ok: true, value: action };
       }
       return fail(
-        { code: "cli.unexpected_control", command: prefix, tokenIndex: idx },
+        { code: "cli.unexpected_control", commandPrefix: prefix, tokenIndex: idx },
         `Unexpected control token at index ${idx}.`,
         prefix,
       );
