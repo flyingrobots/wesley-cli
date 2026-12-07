@@ -1,0 +1,37 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "bad",
+    "version": "1.0.0",
+    "intent": "Reserved --help flag collision"
+  },
+  "commands": [
+    {
+      "id": "run",
+      "path": ["run"],
+      "argsType": "RunArgs",
+      "intent": "Run with reserved flag",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [
+        {
+          "long": "--help",
+          "name": "helpFlag",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Boolean",
+            "list": false,
+            "required": true
+          },
+          "default": false
+        }
+      ],
+      "exclusiveGroups": [],
+      "emits": []
+    }
+  ],
+  "results": [],
+  "types": []
+}

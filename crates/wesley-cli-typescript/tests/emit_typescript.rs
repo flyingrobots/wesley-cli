@@ -36,6 +36,207 @@ fn write_bundle(dir: &Path, bundle: &TypeScriptBundle) {
     fs::write(dir.join("cli.schemas.ts"), &bundle.schemas_ts).expect("write cli.schemas.ts");
 }
 
+fn install_mock_parley_vous(dir: &Path) {
+    // Install a faithful local test double of the pinned `parley-vous/write` public API
+    // so `tsc`, `bun`, and `node` can typecheck and execute the integration witness deterministically.
+    let pkg_dir = dir.join("node_modules/parley-vous");
+    fs::create_dir_all(&pkg_dir).expect("create mock parley-vous dir");
+    fs::write(
+        pkg_dir.join("package.json"),
+        r#"{
+  "name": "parley-vous",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./write": {
+      "types": "./write.d.ts",
+      "default": "./write.mjs"
+    }
+  }
+}
+"#,
+    )
+    .expect("write mock parley-vous package.json");
+    fs::write(
+        pkg_dir.join("write.d.ts"),
+        r#"export interface Effects {
+  reads: string[];
+  writes: string[];
+  network: boolean;
+  idempotent: boolean;
+}
+export interface SchemaRef {
+  readonly id: string;
+  readonly version: string;
+}
+export interface EmittedType extends SchemaRef {
+  readonly schema?: Record<string, unknown>;
+}
+export interface CommandSpec {
+  readonly intent: string;
+  readonly effects: Effects;
+  readonly secrets?: readonly string[];
+  readonly emits: readonly EmittedType[];
+  readonly errors?: readonly EmittedType[];
+}
+export interface ToolSpec {
+  readonly name: string;
+  readonly version: string;
+  readonly commands: Readonly<Record<string, CommandSpec>>;
+  readonly retention: { readonly count: number };
+}
+export interface Sink {
+  write(line: string): void;
+}
+export interface Run {
+  readonly id: string;
+  readonly command: string;
+}
+export interface MainOptions {
+  cwd?: string;
+  env?: Record<string, string | undefined>;
+  home?: string;
+  stdout?: Sink;
+  stderr?: Sink;
+  resolved?: (args: string[], command: string) => Record<string, unknown> | Promise<Record<string, unknown>>;
+}
+export type Handler = (run: Run, args: string[]) => void | Promise<void>;
+export function defineTool(spec: ToolSpec): ToolSpec;
+export function main(
+  spec: ToolSpec,
+  argv: readonly string[],
+  handler: Handler,
+  opts?: MainOptions,
+): Promise<number>;
+"#,
+    )
+    .expect("write mock parley-vous write.d.ts");
+    fs::write(
+        pkg_dir.join("write.mjs"),
+        r#"export function defineTool(spec) {
+  if (!spec.name) throw new TypeError("tool name is never empty");
+  if (!spec.version) throw new TypeError("tool version is never empty");
+  if (!Object.keys(spec.commands).length) throw new TypeError("a tool has at least one command");
+  if (!Number.isInteger(spec.retention?.count) || spec.retention.count < 1) {
+    throw new TypeError("retention.count must be a positive integer (spec §5.1)");
+  }
+  for (const [name, c] of Object.entries(spec.commands)) {
+    if (!c.intent) throw new TypeError(`command ${name} needs an intent`);
+    for (const e of c.emits) {
+      if (!e.id || !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(e.version)) {
+        throw new TypeError(`command ${name} emits an invalid type ${e.id}@${e.version}`);
+      }
+    }
+  }
+  return spec;
+}
+
+const OWN_FLAGS = new Set(["--human", "--humanize", "--dry-run", "--schema", "--help", "-h"]);
+
+export async function main(spec, argv, handler, opts = {}) {
+  const events = globalThis.__parleyTrace ?? [];
+  events.push(`main:${argv.slice(1).join(" ")}`);
+  const rawArgs = argv.slice(1);
+  const dash = rawArgs.indexOf("--");
+  const own = dash === -1 ? rawArgs : rawArgs.slice(0, dash);
+  const after = dash === -1 ? [] : rawArgs.slice(dash + 1);
+  const discovery = own.includes("--schema") ? "schema" : own.includes("--help") || own.includes("-h") ? "help" : null;
+  const args = own.filter((a) => !OWN_FLAGS.has(a));
+  const names = Object.keys(spec.commands);
+  const named = args.length > 0 && Object.hasOwn(spec.commands, args[0]);
+  const commandName = named ? args[0] : names.length === 1 ? names[0] : undefined;
+  const rest = [...(named ? args.slice(1) : args), ...after];
+
+  if (!commandName && discovery === null) {
+    opts.stderr?.write(JSON.stringify({ event: "startup.failed", code: "startup.unknown_command" }) + "\n");
+    return 3;
+  }
+
+  try {
+    const resolved = discovery
+      ? { discovery, command: commandName }
+      : await (opts.resolved ?? ((a, c) => ({ command: c, args: a })))(rest, commandName);
+    events.push(`resolved:${JSON.stringify(resolved)}`);
+  } catch (e) {
+    const err = e instanceof Error ? e : new Error(String(e));
+    opts.stderr?.write(
+      JSON.stringify({
+        event: "startup.failed",
+        seq: 0,
+        tool: spec.name,
+        v: spec.version,
+        code: "startup.arguments_invalid",
+        problem: `the arguments could not be interpreted: ${err.message || err.name}`,
+        remedy: "fix the arguments; see the command's --help",
+      }) + "\n",
+    );
+    return 3;
+  }
+
+  if (discovery) {
+    events.push(`discovery:${discovery}`);
+    opts.stdout?.write(JSON.stringify({ event: "command", discovery }) + "\n");
+    return 0;
+  }
+
+  events.push(`handler:${commandName}`);
+  await handler({ id: "01TEST", command: commandName }, rest);
+  return 0;
+}
+"#,
+    )
+    .expect("write mock parley-vous write.mjs");
+}
+
+fn assert_strict_tsc(dir: &Path, include: &[&str]) {
+    let tsconfig = serde_json::json!({
+        "compilerOptions": {
+            "strict": true,
+            "noUncheckedIndexedAccess": true,
+            "exactOptionalPropertyTypes": true,
+            "target": "ES2022",
+            "module": "NodeNext",
+            "moduleResolution": "NodeNext",
+            "allowImportingTsExtensions": true,
+            "noEmit": true,
+            "skipLibCheck": true
+        },
+        "include": include
+    });
+    fs::write(
+        dir.join("tsconfig.json"),
+        serde_json::to_string_pretty(&tsconfig).expect("serialize tsconfig"),
+    )
+    .expect("write tsconfig.json");
+
+    let direct_tsc = Command::new("tsc")
+        .args(["--project", "tsconfig.json"])
+        .current_dir(dir)
+        .output();
+
+    let out = match direct_tsc {
+        Ok(out) => out,
+        Err(_) => Command::new("bunx")
+            .args([
+                "--package",
+                "typescript",
+                "tsc",
+                "--project",
+                "tsconfig.json",
+            ])
+            .current_dir(dir)
+            .output()
+            .expect("run tsc via bunx"),
+    };
+
+    assert!(
+        out.status.success(),
+        "tsc --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes failed:\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+}
+
 fn run_js_harness(dir: &Path, script_name: &str, script_body: &str) {
     let script_path = dir.join(script_name);
     fs::write(&script_path, script_body).expect("write test harness script");
@@ -289,64 +490,6 @@ fn emits_result_types_and_schemas_for_qw_and_unicode_literals() {
 }
 
 #[test]
-fn emitted_typescript_typechecks_under_strict_tsc() {
-    let qw = load_canon("canon/positive/qw.canon.json");
-    let bundle = emit_typescript(&qw).expect("emit qw");
-    let temp_dir = std::env::temp_dir().join(format!("wesley_cli_ts_tsc_{}", std::process::id()));
-    let _ = fs::remove_dir_all(&temp_dir);
-    fs::create_dir_all(&temp_dir).expect("create temp dir");
-    write_bundle(&temp_dir, &bundle);
-
-    let tsconfig = serde_json::json!({
-        "compilerOptions": {
-            "strict": true,
-            "noUncheckedIndexedAccess": true,
-            "exactOptionalPropertyTypes": true,
-            "target": "ES2022",
-            "module": "NodeNext",
-            "moduleResolution": "NodeNext",
-            "allowImportingTsExtensions": true,
-            "noEmit": true,
-            "skipLibCheck": true
-        },
-        "include": ["cli.types.ts", "cli.parser.ts", "cli.schemas.ts"]
-    });
-    fs::write(
-        temp_dir.join("tsconfig.json"),
-        serde_json::to_string_pretty(&tsconfig).expect("serialize tsconfig"),
-    )
-    .expect("write tsconfig.json");
-
-    let direct_tsc = Command::new("tsc")
-        .args(["--project", "tsconfig.json"])
-        .current_dir(&temp_dir)
-        .output();
-
-    let out = match direct_tsc {
-        Ok(out) => out,
-        Err(_) => Command::new("bunx")
-            .args([
-                "--package",
-                "typescript",
-                "tsc",
-                "--project",
-                "tsconfig.json",
-            ])
-            .current_dir(&temp_dir)
-            .output()
-            .expect("run tsc via bunx"),
-    };
-
-    assert!(
-        out.status.success(),
-        "tsc --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes failed:\nstdout:\n{}\nstderr:\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr),
-    );
-    let _ = fs::remove_dir_all(&temp_dir);
-}
-
-#[test]
 fn parley_vous_mode_emits_adapter_and_keeps_base_files_byte_identical() {
     let canon = load_canon("canon/positive/qw.canon.json");
     let bundle_default = emit_typescript(&canon).expect("emit default qw typescript");
@@ -354,7 +497,7 @@ fn parley_vous_mode_emits_adapter_and_keeps_base_files_byte_identical() {
         &canon,
         TypeScriptEmitOptions {
             parley_vous: true,
-            ..Default::default()
+            ..TypeScriptEmitOptions::default()
         },
     )
     .expect("emit qw typescript with --parley-vous");
@@ -362,7 +505,7 @@ fn parley_vous_mode_emits_adapter_and_keeps_base_files_byte_identical() {
         &canon,
         TypeScriptEmitOptions {
             parley_vous: true,
-            ..Default::default()
+            ..TypeScriptEmitOptions::default()
         },
     )
     .expect("emit qw typescript with --parley-vous deterministically");
@@ -421,7 +564,7 @@ fn parley_vous_adapter_integration_witness() {
         &canon,
         TypeScriptEmitOptions {
             parley_vous: true,
-            ..Default::default()
+            ..TypeScriptEmitOptions::default()
         },
     )
     .expect("emit qw typescript with --parley-vous");
@@ -436,156 +579,7 @@ fn parley_vous_adapter_integration_witness() {
     fs::create_dir_all(&temp_dir).expect("create temp dir");
     write_bundle(&temp_dir, &bundle);
     fs::write(temp_dir.join("cli.parley.ts"), parley_ts).expect("write cli.parley.ts");
-
-    // Install a faithful local test double of the pinned `parley-vous/write` public API
-    // so both `bun` and `node` can execute the integration witness deterministically.
-    let pkg_dir = temp_dir.join("node_modules/parley-vous");
-    fs::create_dir_all(&pkg_dir).expect("create mock parley-vous dir");
-    fs::write(
-        pkg_dir.join("package.json"),
-        r#"{
-  "name": "parley-vous",
-  "version": "0.1.0",
-  "type": "module",
-  "exports": {
-    "./write": {
-      "types": "./write.d.ts",
-      "default": "./write.mjs"
-    }
-  }
-}
-"#,
-    )
-    .expect("write mock parley-vous package.json");
-    fs::write(
-        pkg_dir.join("write.d.ts"),
-        r#"export interface Effects {
-  reads: string[];
-  writes: string[];
-  network: boolean;
-  idempotent: boolean;
-}
-export interface SchemaRef {
-  readonly id: string;
-  readonly version: string;
-}
-export interface EmittedType extends SchemaRef {
-  readonly schema?: Record<string, unknown>;
-}
-export interface CommandSpec {
-  readonly intent: string;
-  readonly effects: Effects;
-  readonly secrets?: readonly string[];
-  readonly emits: readonly EmittedType[];
-  readonly errors?: readonly EmittedType[];
-}
-export interface ToolSpec {
-  readonly name: string;
-  readonly version: string;
-  readonly commands: Readonly<Record<string, CommandSpec>>;
-  readonly retention: { readonly count: number };
-}
-export interface Sink {
-  write(line: string): void;
-}
-export interface Run {
-  readonly id: string;
-  readonly command: string;
-}
-export interface MainOptions {
-  cwd?: string;
-  env?: Record<string, string | undefined>;
-  home?: string;
-  stdout?: Sink;
-  stderr?: Sink;
-  resolved?: (args: string[], command: string) => Record<string, unknown> | Promise<Record<string, unknown>>;
-}
-export type Handler = (run: Run, args: string[]) => void | Promise<void>;
-export function defineTool(spec: ToolSpec): ToolSpec;
-export function main(
-  spec: ToolSpec,
-  argv: readonly string[],
-  handler: Handler,
-  opts?: MainOptions,
-): Promise<number>;
-"#,
-    )
-    .expect("write mock parley-vous write.d.ts");
-    fs::write(
-        pkg_dir.join("write.mjs"),
-        r#"export function defineTool(spec) {
-  if (!spec.name) throw new TypeError("tool name is never empty");
-  if (!spec.version) throw new TypeError("tool version is never empty");
-  if (!Object.keys(spec.commands).length) throw new TypeError("a tool has at least one command");
-  if (!Number.isInteger(spec.retention?.count) || spec.retention.count < 1) {
-    throw new TypeError("retention.count must be a positive integer (spec §5.1)");
-  }
-  for (const [name, c] of Object.entries(spec.commands)) {
-    if (!c.intent) throw new TypeError(`command ${name} needs an intent`);
-    for (const e of c.emits) {
-      if (!e.id || !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(e.version)) {
-        throw new TypeError(`command ${name} emits an invalid type ${e.id}@${e.version}`);
-      }
-    }
-  }
-  return spec;
-}
-
-const OWN_FLAGS = new Set(["--human", "--humanize", "--dry-run", "--schema", "--help", "-h"]);
-
-export async function main(spec, argv, handler, opts = {}) {
-  const events = globalThis.__parleyTrace ?? [];
-  events.push(`main:${argv.slice(1).join(" ")}`);
-  const rawArgs = argv.slice(1);
-  const dash = rawArgs.indexOf("--");
-  const own = dash === -1 ? rawArgs : rawArgs.slice(0, dash);
-  const after = dash === -1 ? [] : rawArgs.slice(dash + 1);
-  const discovery = own.includes("--schema") ? "schema" : own.includes("--help") || own.includes("-h") ? "help" : null;
-  const args = own.filter((a) => !OWN_FLAGS.has(a));
-  const names = Object.keys(spec.commands);
-  const named = args.length > 0 && Object.hasOwn(spec.commands, args[0]);
-  const commandName = named ? args[0] : names.length === 1 ? names[0] : undefined;
-  const rest = [...(named ? args.slice(1) : args), ...after];
-
-  if (!commandName && discovery === null) {
-    opts.stderr?.write(JSON.stringify({ event: "startup.failed", code: "startup.unknown_command" }) + "\n");
-    return 3;
-  }
-
-  try {
-    const resolved = discovery
-      ? { discovery, command: commandName }
-      : await (opts.resolved ?? ((a, c) => ({ command: c, args: a })))(rest, commandName);
-    events.push(`resolved:${JSON.stringify(resolved)}`);
-  } catch (e) {
-    const err = e instanceof Error ? e : new Error(String(e));
-    opts.stderr?.write(
-      JSON.stringify({
-        event: "startup.failed",
-        seq: 0,
-        tool: spec.name,
-        v: spec.version,
-        code: "startup.arguments_invalid",
-        problem: `the arguments could not be interpreted: ${err.message || err.name}`,
-        remedy: "fix the arguments; see the command's --help",
-      }) + "\n",
-    );
-    return 3;
-  }
-
-  if (discovery) {
-    events.push(`discovery:${discovery}`);
-    opts.stdout?.write(JSON.stringify({ event: "command", discovery }) + "\n");
-    return 0;
-  }
-
-  events.push(`handler:${commandName}`);
-  await handler({ id: "01TEST", command: commandName }, rest);
-  return 0;
-}
-"#,
-    )
-    .expect("write mock parley-vous write.mjs");
+    install_mock_parley_vous(&temp_dir);
 
     let script = r#"import assert from "node:assert/strict";
 import { parleyTool, runParleyCli } from "./cli.parley.ts";
@@ -720,4 +714,93 @@ for (const badArgv of [
 
     run_js_harness(&temp_dir, "test_parley.ts", script);
     let _ = fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn emitted_typescript_typechecks_under_strict_tsc() {
+    let qw = load_canon("canon/positive/qw.canon.json");
+    let bundle = emit_typescript(&qw).expect("emit qw");
+    let temp_dir = std::env::temp_dir().join(format!("wesley_cli_ts_tsc_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_dir);
+    fs::create_dir_all(&temp_dir).expect("create temp dir");
+    write_bundle(&temp_dir, &bundle);
+    assert_strict_tsc(
+        &temp_dir,
+        &["cli.types.ts", "cli.parser.ts", "cli.schemas.ts"],
+    );
+    let _ = fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn parley_vous_typescript_typechecks_under_strict_tsc() {
+    let qw = load_canon("canon/positive/qw.canon.json");
+    let bundle = emit_typescript_with_options(
+        &qw,
+        TypeScriptEmitOptions {
+            parley_vous: true,
+            ..TypeScriptEmitOptions::default()
+        },
+    )
+    .expect("emit qw with --parley-vous");
+    let parley_ts = bundle
+        .parley_ts
+        .as_deref()
+        .expect("--parley-vous mode must emit cli.parley.ts");
+    let temp_dir =
+        std::env::temp_dir().join(format!("wesley_cli_ts_parley_tsc_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_dir);
+    fs::create_dir_all(&temp_dir).expect("create temp dir");
+    write_bundle(&temp_dir, &bundle);
+    fs::write(temp_dir.join("cli.parley.ts"), parley_ts).expect("write cli.parley.ts");
+    install_mock_parley_vous(&temp_dir);
+    assert_strict_tsc(
+        &temp_dir,
+        &[
+            "cli.types.ts",
+            "cli.parser.ts",
+            "cli.schemas.ts",
+            "cli.parley.ts",
+        ],
+    );
+    let _ = fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn rejects_ts_reserved_and_colliding_type_names() {
+    let mut reserved = load_canon("canon/positive/qw.canon.json");
+    if let Some(wesley_cli_canon::TypeDef::Enum(def)) = reserved
+        .types
+        .iter_mut()
+        .find(|t| matches!(t, wesley_cli_canon::TypeDef::Enum(_)))
+    {
+        def.name = "string".to_owned();
+    }
+    for cmd in &mut reserved.commands {
+        for flag in &mut cmd.flags {
+            if flag.arg_type.kind == wesley_cli_canon::ArgTypeKind::Enum {
+                flag.arg_type.name = "string".to_owned();
+            }
+        }
+    }
+    let err = emit_typescript(&reserved).expect_err("must reject TS reserved keyword `string`");
+    assert!(
+        err.to_string().contains("string"),
+        "unexpected error: {err}"
+    );
+
+    let mut collision = load_canon("canon/positive/qw.canon.json");
+    collision.commands[0].args_type = "CliArgs".to_owned();
+    let err = emit_typescript(&collision).expect_err("must reject built-in export `CliArgs`");
+    assert!(
+        err.to_string().contains("CliArgs"),
+        "unexpected error: {err}"
+    );
+
+    let mut duplicate = load_canon("canon/positive/qw.canon.json");
+    duplicate.commands[0].args_type = "VerifyMode".to_owned();
+    let err = emit_typescript(&duplicate).expect_err("must reject duplicate type `VerifyMode`");
+    assert!(
+        err.to_string().contains("VerifyMode"),
+        "unexpected error: {err}"
+    );
 }

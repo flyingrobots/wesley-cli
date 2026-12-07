@@ -77,6 +77,56 @@
         "tokenIndex": 1,
         "expectedType": "Int"
       }
+    },
+    {
+      "id": "num-reject-plus-sign",
+      "argv": ["calc", "+1"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_type",
+        "command": "calc",
+        "field": "value",
+        "tokenIndex": 1,
+        "expectedType": "Int"
+      }
+    },
+    {
+      "id": "num-reject-decimal",
+      "argv": ["calc", "1.5"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_type",
+        "command": "calc",
+        "field": "value",
+        "tokenIndex": 1,
+        "expectedType": "Int"
+      }
+    },
+    {
+      "id": "num-reject-exponent",
+      "argv": ["calc", "1e2"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_type",
+        "command": "calc",
+        "field": "value",
+        "tokenIndex": 1,
+        "expectedType": "Int"
+      }
+    },
+    {
+      "id": "num-large-rest-list",
+      "argv": ["calc", "7", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12"],
+      "outcome": {
+        "kind": "invocation",
+        "command": "calc",
+        "args": {
+          "extra": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12"],
+          "max": 2147483647,
+          "min": -2147483648,
+          "value": 7
+        }
+      }
     }
   ]
 }

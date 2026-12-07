@@ -1,10 +1,138 @@
 //! `cli.types.ts` emitter (RFC 0001 §6).
 
-use std::collections::BTreeMap;
+use crate::TypeScriptEmitError;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use wesley_cli_canon::{
     ArgType, ArgTypeKind, CanonV1, CommandSpec, EnumDef, ObjectDef, ScalarKind, TypeDef, TypeRef,
 };
+
+const BUILTIN_EXPORTS: &[&str] = &[
+    "CliArgs",
+    "CliAction",
+    "CliDiagnostic",
+    "CliError",
+    "ParseResult",
+];
+
+const TS_RESERVED_WORDS: &[&str] = &[
+    "abstract",
+    "accessor",
+    "any",
+    "as",
+    "asserts",
+    "async",
+    "await",
+    "bigint",
+    "boolean",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "debugger",
+    "declare",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "enum",
+    "export",
+    "extends",
+    "false",
+    "finally",
+    "for",
+    "from",
+    "function",
+    "global",
+    "if",
+    "implements",
+    "import",
+    "in",
+    "infer",
+    "instanceof",
+    "interface",
+    "is",
+    "keyof",
+    "let",
+    "module",
+    "namespace",
+    "never",
+    "new",
+    "null",
+    "number",
+    "object",
+    "of",
+    "override",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "readonly",
+    "require",
+    "return",
+    "satisfies",
+    "static",
+    "string",
+    "super",
+    "switch",
+    "symbol",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "type",
+    "typeof",
+    "undefined",
+    "unique",
+    "unknown",
+    "using",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+];
+
+pub(crate) fn validate_ts_type_names(canon: &CanonV1) -> Result<(), TypeScriptEmitError> {
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for ty in &canon.types {
+        match ty {
+            TypeDef::Enum(def) => check_ts_type_name(&mut seen, &def.name)?,
+            TypeDef::Object(def) => check_ts_type_name(&mut seen, &def.name)?,
+        }
+    }
+    for cmd in &canon.commands {
+        check_ts_type_name(&mut seen, &cmd.args_type)?;
+    }
+    Ok(())
+}
+
+fn check_ts_type_name<'a>(
+    seen: &mut BTreeSet<&'a str>,
+    name: &'a str,
+) -> Result<(), TypeScriptEmitError> {
+    if BUILTIN_EXPORTS.contains(&name) {
+        return Err(TypeScriptEmitError::InvalidTypeName {
+            name: name.to_owned(),
+            reason: "collides with built-in cli.types.ts export",
+        });
+    }
+    if TS_RESERVED_WORDS.contains(&name) {
+        return Err(TypeScriptEmitError::InvalidTypeName {
+            name: name.to_owned(),
+            reason: "is a TypeScript reserved or built-in type keyword",
+        });
+    }
+    if !seen.insert(name) {
+        return Err(TypeScriptEmitError::InvalidTypeName {
+            name: name.to_owned(),
+            reason: "duplicate TypeScript type name in contract",
+        });
+    }
+    Ok(())
+}
 
 pub(crate) fn emit_types_ts(canon: &CanonV1) -> String {
     let mut out = String::new();
@@ -159,7 +287,7 @@ export type CliDiagnostic =
   | { readonly code: "cli.invalid_token"; readonly tokenIndex: number }
   | { readonly code: "cli.missing_command"; readonly commandPrefix: string }
   | { readonly code: "cli.unknown_command"; readonly commandPrefix: string; readonly tokenIndex: number }
-  | { readonly code: "cli.unexpected_control"; readonly command: string; readonly tokenIndex: number }
+  | { readonly code: "cli.unexpected_control"; readonly command?: string; readonly commandPrefix?: string; readonly tokenIndex: number }
   | { readonly code: "cli.unknown_option"; readonly command: string; readonly tokenIndex: number }
   | { readonly code: "cli.duplicate_option"; readonly command: string; readonly field: string; readonly tokenIndex: number; readonly firstTokenIndex: number }
   | { readonly code: "cli.missing_value"; readonly command: string; readonly field: string; readonly tokenIndex: number }

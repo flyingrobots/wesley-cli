@@ -58,16 +58,39 @@ fn resolve_zod_node_modules() -> Option<PathBuf> {
     None
 }
 
-fn link_node_modules_if_available(dir: &Path) -> bool {
-    let Some(nm_path) = resolve_zod_node_modules() else {
-        return false;
-    };
+fn require_zod_node_modules() -> PathBuf {
+    resolve_zod_node_modules().unwrap_or_else(|| {
+        panic!(
+            "`zod` package not found in NODE_PATH or {}/node_modules; run `bun install` at the repository root",
+            repo_root().display()
+        )
+    })
+}
+
+fn link_node_modules(dir: &Path) {
+    let nm_path = require_zod_node_modules();
     let target = dir.join("node_modules");
     if !target.exists() {
         #[cfg(unix)]
         std::os::unix::fs::symlink(&nm_path, &target).expect("symlink node_modules for zod test");
     }
-    true
+}
+
+fn resolve_tsc_bin() -> PathBuf {
+    let local_tsc = repo_root().join("node_modules/.bin/tsc");
+    if local_tsc.exists() {
+        return local_tsc;
+    }
+    if let Some(nm) = resolve_zod_node_modules() {
+        let nm_tsc = nm.join(".bin/tsc");
+        if nm_tsc.exists() {
+            return nm_tsc;
+        }
+    }
+    panic!(
+        "`tsc` binary not found in {}/node_modules/.bin/tsc; run `bun install` at the repository root",
+        repo_root().display()
+    );
 }
 
 fn run_js_harness(dir: &Path, script_name: &str, script_body: &str) {
@@ -102,7 +125,7 @@ fn zod_mode_preserves_base_files_byte_identical_and_is_deterministic() {
             &canon,
             TypeScriptEmitOptions {
                 zod: false,
-                ..Default::default()
+                ..TypeScriptEmitOptions::default()
             },
         )
         .expect("emit zod=false");
@@ -110,7 +133,7 @@ fn zod_mode_preserves_base_files_byte_identical_and_is_deterministic() {
             &canon,
             TypeScriptEmitOptions {
                 zod: true,
-                ..Default::default()
+                ..TypeScriptEmitOptions::default()
             },
         )
         .expect("emit zod=true (A)");
@@ -118,7 +141,7 @@ fn zod_mode_preserves_base_files_byte_identical_and_is_deterministic() {
             &canon,
             TypeScriptEmitOptions {
                 zod: true,
-                ..Default::default()
+                ..TypeScriptEmitOptions::default()
             },
         )
         .expect("emit zod=true (B)");
@@ -179,7 +202,7 @@ fn zod_matches_json_schema_differential_parity_on_corpus_and_edge_vectors() {
         &qw,
         TypeScriptEmitOptions {
             zod: true,
-            ..Default::default()
+            ..TypeScriptEmitOptions::default()
         },
     )
     .expect("emit qw zod");
@@ -190,7 +213,7 @@ fn zod_matches_json_schema_differential_parity_on_corpus_and_edge_vectors() {
         &num,
         TypeScriptEmitOptions {
             zod: true,
-            ..Default::default()
+            ..TypeScriptEmitOptions::default()
         },
     )
     .expect("emit num zod");
@@ -412,7 +435,10 @@ fn zod_matches_json_schema_differential_parity_on_corpus_and_edge_vectors() {
     fs::create_dir_all(&num_dir).expect("create num temp dir");
     write_bundle_with_zod(&num_dir, &num_bundle);
 
-    if link_node_modules_if_available(&qw_dir) && link_node_modules_if_available(&num_dir) {
+    link_node_modules(&qw_dir);
+    link_node_modules(&num_dir);
+
+    {
         let qw_argv = load_json("argv/qw-argv.json");
         let qw_inv_json = serde_json::to_string(
             &qw_inv_vectors
@@ -518,12 +544,157 @@ for (const vec of {num_inv_json}) {{
 "#
         );
         run_js_harness(&num_dir, "test_zod_num.ts", &num_script);
-    } else {
-        eprintln!(
-            "NOTE: `zod` package not found in NODE_PATH or repo node_modules; skipping runtime Zod execution"
-        );
     }
 
     let _ = fs::remove_dir_all(&qw_dir);
     let _ = fs::remove_dir_all(&num_dir);
+}
+
+#[test]
+fn emitted_zod_typechecks_under_strict_tsc() {
+    let qw = load_canon("canon/positive/qw.canon.json");
+    let qw_bundle = emit_typescript_with_options(
+        &qw,
+        TypeScriptEmitOptions {
+            zod: true,
+            ..TypeScriptEmitOptions::default()
+        },
+    )
+    .expect("emit qw");
+    let num = load_canon("canon/positive/numeric-and-list.canon.json");
+    let num_bundle = emit_typescript_with_options(
+        &num,
+        TypeScriptEmitOptions {
+            zod: true,
+            ..TypeScriptEmitOptions::default()
+        },
+    )
+    .expect("emit num");
+
+    let tsc_bin = resolve_tsc_bin();
+
+    for (label, bundle, type_test_ts) in [
+        (
+            "qw",
+            &qw_bundle,
+            r#"import { z } from "zod";
+import type {
+  CliArgs,
+  InstallArgs,
+  InstallResult,
+  VerifyArgs,
+  VerifyMode,
+} from "./cli.types.ts";
+import {
+  InstallArgsSchema,
+  InstallResultSchema,
+  VerifyArgsSchema,
+  VerifyModeSchema,
+  commandArgSchemas,
+  invocationSchema,
+  resultSchemas,
+} from "./cli.zod.ts";
+
+type AssertAssignable<To, _From extends To> = true;
+
+const _verifyModeCheck: AssertAssignable<VerifyMode, z.infer<typeof VerifyModeSchema>> = true;
+const _verifyModeReverse: AssertAssignable<z.infer<typeof VerifyModeSchema>, VerifyMode> = true;
+const _installArgsCheck: AssertAssignable<InstallArgs, z.infer<typeof InstallArgsSchema>> = true;
+const _verifyArgsCheck: AssertAssignable<VerifyArgs, z.infer<typeof VerifyArgsSchema>> = true;
+const _installResultCheck: AssertAssignable<InstallResult, z.infer<typeof InstallResultSchema>> = true;
+const _invocationCheck: AssertAssignable<CliArgs, z.infer<typeof invocationSchema>> = true;
+
+const _install: InstallArgs = commandArgSchemas.install.parse({
+  allowDirty: false,
+  quiet: false,
+  skipSync: false,
+});
+const _verify: VerifyArgs = commandArgSchemas["warpspace.verify"].parse({
+  mode: "FULL",
+  roots: ["/a"],
+});
+const _inv: CliArgs = invocationSchema.parse({
+  command: "install",
+  args: _install,
+});
+const _resultCount: number = resultSchemas.length;
+void _verifyModeCheck;
+void _verifyModeReverse;
+void _installArgsCheck;
+void _verifyArgsCheck;
+void _installResultCheck;
+void _invocationCheck;
+void _verify;
+void _inv;
+void _resultCount;
+"#,
+        ),
+        (
+            "num",
+            &num_bundle,
+            r#"import { z } from "zod";
+import type { CalcArgs, CliArgs } from "./cli.types.ts";
+import { CalcArgsSchema, commandArgSchemas, invocationSchema } from "./cli.zod.ts";
+
+type AssertAssignable<To, _From extends To> = true;
+
+const _calcArgsCheck: AssertAssignable<CalcArgs, z.infer<typeof CalcArgsSchema>> = true;
+const _invocationCheck: AssertAssignable<CliArgs, z.infer<typeof invocationSchema>> = true;
+
+const _calc: CalcArgs = commandArgSchemas.calc.parse({
+  value: 1,
+  min: 0,
+  max: 10,
+});
+const _inv: CliArgs = invocationSchema.parse({
+  command: "calc",
+  args: _calc,
+});
+void _calcArgsCheck;
+void _invocationCheck;
+void _inv;
+"#,
+        ),
+    ] {
+        let temp_dir =
+            std::env::temp_dir().join(format!("wesley-cli-zod-tsc-{label}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).expect("create temp dir");
+        write_bundle_with_zod(&temp_dir, bundle);
+        link_node_modules(&temp_dir);
+        fs::write(temp_dir.join("package.json"), "{\"type\":\"module\"}\n")
+            .expect("write package.json");
+        fs::write(temp_dir.join("test_zod_types.ts"), type_test_ts)
+            .expect("write test_zod_types.ts");
+
+        let out = Command::new(&tsc_bin)
+            .args([
+                "--noEmit",
+                "--strict",
+                "--noUncheckedIndexedAccess",
+                "--exactOptionalPropertyTypes",
+                "--target",
+                "ES2022",
+                "--module",
+                "NodeNext",
+                "--moduleResolution",
+                "NodeNext",
+                "--allowImportingTsExtensions",
+                "cli.types.ts",
+                "cli.zod.ts",
+                "test_zod_types.ts",
+            ])
+            .current_dir(&temp_dir)
+            .output()
+            .unwrap_or_else(|err| panic!("failed to spawn tsc for {label}: {err}"));
+
+        assert!(
+            out.status.success(),
+            "tsc failed for {label} (status={:?}):\nstdout:\n{}\nstderr:\n{}",
+            out.status,
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
 }

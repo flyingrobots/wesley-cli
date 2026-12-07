@@ -1,0 +1,46 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "bad",
+    "version": "1.0.0",
+    "intent": "Unreferenced result declaration"
+  },
+  "commands": [
+    {
+      "id": "run",
+      "path": ["run"],
+      "argsType": "RunArgs",
+      "intent": "Run without emitting result",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [],
+      "exclusiveGroups": [],
+      "emits": []
+    }
+  ],
+  "results": [
+    {
+      "id": "bad.orphan.result",
+      "version": "1.0.0",
+      "rootType": "OrphanResult"
+    }
+  ],
+  "types": [
+    {
+      "kind": "OBJECT",
+      "name": "OrphanResult",
+      "fields": [
+        {
+          "name": "ok",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Boolean",
+            "nullable": false
+          }
+        }
+      ]
+    }
+  ]
+}

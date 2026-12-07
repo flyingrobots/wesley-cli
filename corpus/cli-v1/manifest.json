@@ -92,6 +92,42 @@
       "path": "canon/negative/invalid-string-nul.json",
       "expectedErrorCategory": "InvalidString",
       "expectSchemaInvalid": false
+    },
+    {
+      "id": "nonterminal-rest-positional",
+      "path": "canon/negative/nonterminal-rest-positional.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "unsupported-scalar",
+      "path": "canon/negative/unsupported-scalar.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "unreferenced-result",
+      "path": "canon/negative/unreferenced-result.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "unreachable-type",
+      "path": "canon/negative/unreachable-type.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "recursive-type",
+      "path": "canon/negative/recursive-type.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "reserved-flag-collision",
+      "path": "canon/negative/reserved-flag-collision.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
     }
   ],
   "argvVectors": [

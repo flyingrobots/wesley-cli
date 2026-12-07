@@ -94,7 +94,12 @@ function writeStdout(sink: MainOptions["stdout"], text: string): void {
     sink.write(text);
     return;
   }
-  process.stdout.write(text);
+  const proc = (
+    globalThis as {
+      process?: { stdout?: { write(chunk: string): unknown } };
+    }
+  ).process;
+  proc?.stdout?.write(text);
 }
 
 export async function runParleyCli(
