@@ -310,7 +310,7 @@ export type ParseResult =
     );
 }
 
-fn format_ts_prop_name(name: &str) -> String {
+pub(crate) fn format_ts_prop_name(name: &str) -> String {
     let valid_ident = !name.is_empty()
         && name.bytes().enumerate().all(|(idx, b)| match idx {
             0 => b.is_ascii_alphabetic() || b == b'_' || b == b'$',

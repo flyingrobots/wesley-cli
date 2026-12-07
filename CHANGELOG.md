@@ -4,6 +4,7 @@ All notable changes to `wesley-cli` are documented in this file.
 
 ## Unreleased
 
+- Added optional `--zod` mode (`emit_typescript_with_options` / `cli.zod.ts`) to `wesley-cli-typescript` with strict noncoercing Zod v4 validators and differential parity against `cli.schemas.ts` (RFC 0001 §7.1, `flyingrobots/wesley-cli#5`, `Refs flyingrobots/wesley#1065`).
 - Added `wesley-cli-typescript` crate implementing dependency-free ESM TypeScript base emission (`cli.types.ts`, `cli.parser.ts`, `cli.schemas.ts`) for `wesley.cli.canon/v1` contracts (RFC 0001 §4 & §6, `flyingrobots/wesley-cli#4`, `Refs flyingrobots/wesley#1064`).
 - Added `wesley-cli-schema` crate implementing shared JSON Schema Draft 2020-12 emission for `wesley.cli.canon/v1` contracts (RFC 0001 §6.1, `flyingrobots/wesley-cli#3`).
 - Publish language-neutral `cli/v1` conformance corpus under `corpus/cli-v1/` with Rust validation tests (`flyingrobots/wesley-cli#2`, `Refs flyingrobots/wesley#1062`).
