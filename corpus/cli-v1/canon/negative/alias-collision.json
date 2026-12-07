@@ -1,0 +1,50 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "bad",
+    "version": "1.0.0",
+    "intent": "Duplicate short alias collision"
+  },
+  "commands": [
+    {
+      "id": "ping",
+      "path": ["ping"],
+      "argsType": "PingArgs",
+      "intent": "Ping",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [
+        {
+          "long": "--alpha",
+          "short": "-a",
+          "name": "alpha",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Boolean",
+            "list": false,
+            "required": true
+          },
+          "default": false
+        },
+        {
+          "long": "--all",
+          "short": "-a",
+          "name": "all",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Boolean",
+            "list": false,
+            "required": true
+          },
+          "default": false
+        }
+      ],
+      "exclusiveGroups": [],
+      "emits": []
+    }
+  ],
+  "results": [],
+  "types": []
+}

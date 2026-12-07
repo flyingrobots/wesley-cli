@@ -1,0 +1,84 @@
+{
+  "contract": "canon/positive/numeric-and-list.canon.json",
+  "contractSha256": "c5859cd49323a68ad084f1b3c1da1504ef2dfee8d36b5a2dc9c88262c193da41",
+  "cases": [
+    {
+      "id": "num-negative-int-positional-and-repeated-list-order",
+      "argv": ["calc", "-42", "--tag", "alpha", "-t", "beta", "--tag=gamma", "x", "y"],
+      "outcome": {
+        "kind": "invocation",
+        "command": "calc",
+        "args": {
+          "extra": ["x", "y"],
+          "max": 2147483647,
+          "min": -2147483648,
+          "tags": ["alpha", "beta", "gamma"],
+          "value": -42
+        }
+      }
+    },
+    {
+      "id": "num-int-max-min-boundaries",
+      "argv": ["calc", "0", "--max", "2147483647", "--min", "-2147483648"],
+      "outcome": {
+        "kind": "invocation",
+        "command": "calc",
+        "args": {
+          "extra": [],
+          "max": 2147483647,
+          "min": -2147483648,
+          "tags": [],
+          "value": 0
+        }
+      }
+    },
+    {
+      "id": "num-reject-leading-zero",
+      "argv": ["calc", "01"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_type",
+        "command": "calc",
+        "field": "value",
+        "tokenIndex": 1,
+        "expectedType": "Int"
+      }
+    },
+    {
+      "id": "num-reject-negative-zero",
+      "argv": ["calc", "-0"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_type",
+        "command": "calc",
+        "field": "value",
+        "tokenIndex": 1,
+        "expectedType": "Int"
+      }
+    },
+    {
+      "id": "num-reject-int32-overflow",
+      "argv": ["calc", "2147483648"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_type",
+        "command": "calc",
+        "field": "value",
+        "tokenIndex": 1,
+        "expectedType": "Int"
+      }
+    },
+    {
+      "id": "num-reject-int32-underflow",
+      "argv": ["calc", "-2147483649"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_type",
+        "command": "calc",
+        "field": "value",
+        "tokenIndex": 1,
+        "expectedType": "Int"
+      }
+    }
+  ]
+}

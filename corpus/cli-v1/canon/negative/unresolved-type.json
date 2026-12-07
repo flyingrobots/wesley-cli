@@ -1,0 +1,36 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "bad",
+    "version": "1.0.0",
+    "intent": "Unresolved enum type reference"
+  },
+  "commands": [
+    {
+      "id": "ping",
+      "path": ["ping"],
+      "argsType": "PingArgs",
+      "intent": "Ping",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [
+        {
+          "long": "--mode",
+          "name": "mode",
+          "type": {
+            "kind": "ENUM",
+            "name": "MissingEnum",
+            "list": false,
+            "required": false
+          }
+        }
+      ],
+      "exclusiveGroups": [],
+      "emits": []
+    }
+  ],
+  "results": [],
+  "types": []
+}

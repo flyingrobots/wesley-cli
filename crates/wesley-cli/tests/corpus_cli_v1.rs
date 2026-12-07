@@ -83,10 +83,12 @@ struct ArgvCase {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum ArgvOutcome {
+    #[serde(rename_all = "camelCase")]
     Invocation {
         command: String,
         args: BTreeMap<String, Value>,
     },
+    #[serde(rename_all = "camelCase")]
     Control {
         action: String,
         #[serde(default)]
@@ -94,6 +96,7 @@ enum ArgvOutcome {
         #[serde(default)]
         version: Option<String>,
     },
+    #[serde(rename_all = "camelCase")]
     Diagnostic {
         code: String,
         #[serde(default)]

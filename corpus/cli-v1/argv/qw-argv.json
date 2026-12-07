@@ -1,0 +1,399 @@
+{
+  "contract": "canon/positive/qw.canon.json",
+  "contractSha256": "81fcf1aa604d9161234cfe4e9e90e575e4ed69b3c770e7f7234785e75da70c5c",
+  "cases": [
+    {
+      "id": "qw-root-empty-missing-command",
+      "argv": [],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.missing_command",
+        "commandPrefix": ""
+      }
+    },
+    {
+      "id": "qw-root-help-long",
+      "argv": ["--help"],
+      "outcome": {
+        "kind": "control",
+        "action": "help",
+        "node": ""
+      }
+    },
+    {
+      "id": "qw-root-help-short",
+      "argv": ["-h"],
+      "outcome": {
+        "kind": "control",
+        "action": "help",
+        "node": ""
+      }
+    },
+    {
+      "id": "qw-root-version",
+      "argv": ["--version"],
+      "outcome": {
+        "kind": "control",
+        "action": "version",
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "qw-unknown-root-command",
+      "argv": ["unknown"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.unknown_command",
+        "commandPrefix": "",
+        "tokenIndex": 0
+      }
+    },
+    {
+      "id": "qw-invalid-token-nul-byte",
+      "argv": [],
+      "argvHexTokens": ["696e7374616c6c", "00"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_token",
+        "tokenIndex": 1
+      }
+    },
+    {
+      "id": "qw-invalid-token-bad-utf8",
+      "argv": [],
+      "argvHexTokens": ["ff"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_token",
+        "tokenIndex": 0
+      }
+    },
+    {
+      "id": "qw-install-defaults",
+      "argv": ["install"],
+      "outcome": {
+        "kind": "invocation",
+        "command": "install",
+        "args": {
+          "allowDirty": false,
+          "quiet": false,
+          "skipSync": false
+        }
+      }
+    },
+    {
+      "id": "qw-install-missing-value-before-flag",
+      "argv": ["install", "--root", "--quiet"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.missing_value",
+        "command": "install",
+        "field": "root",
+        "tokenIndex": 1
+      }
+    },
+    {
+      "id": "qw-install-missing-value-before-delimiter",
+      "argv": ["install", "--root", "--"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.missing_value",
+        "command": "install",
+        "field": "root",
+        "tokenIndex": 1
+      }
+    },
+    {
+      "id": "qw-install-missing-value-at-end",
+      "argv": ["install", "--root"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.missing_value",
+        "command": "install",
+        "field": "root",
+        "tokenIndex": 1
+      }
+    },
+    {
+      "id": "qw-install-dash-prefixed-equals",
+      "argv": ["install", "--root=-example"],
+      "outcome": {
+        "kind": "invocation",
+        "command": "install",
+        "args": {
+          "allowDirty": false,
+          "quiet": false,
+          "root": "-example",
+          "skipSync": false
+        }
+      }
+    },
+    {
+      "id": "qw-install-control-like-equals",
+      "argv": ["install", "--root=--help"],
+      "outcome": {
+        "kind": "invocation",
+        "command": "install",
+        "args": {
+          "allowDirty": false,
+          "quiet": false,
+          "root": "--help",
+          "skipSync": false
+        }
+      }
+    },
+    {
+      "id": "qw-install-empty-string-equals",
+      "argv": ["install", "--root="],
+      "outcome": {
+        "kind": "invocation",
+        "command": "install",
+        "args": {
+          "allowDirty": false,
+          "quiet": false,
+          "root": "",
+          "skipSync": false
+        }
+      }
+    },
+    {
+      "id": "qw-install-single-dash-value",
+      "argv": ["install", "--root", "-"],
+      "outcome": {
+        "kind": "invocation",
+        "command": "install",
+        "args": {
+          "allowDirty": false,
+          "quiet": false,
+          "root": "-",
+          "skipSync": false
+        }
+      }
+    },
+    {
+      "id": "qw-install-hostile-proto-value",
+      "argv": ["install", "--root", "__proto__", "--lock", "constructor"],
+      "outcome": {
+        "kind": "invocation",
+        "command": "install",
+        "args": {
+          "allowDirty": false,
+          "lock": "constructor",
+          "quiet": false,
+          "root": "__proto__",
+          "skipSync": false
+        }
+      }
+    },
+    {
+      "id": "qw-install-duplicate-long-switch",
+      "argv": ["install", "--quiet", "--quiet"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.duplicate_option",
+        "command": "install",
+        "field": "quiet",
+        "tokenIndex": 2,
+        "firstTokenIndex": 1
+      }
+    },
+    {
+      "id": "qw-install-duplicate-short-then-long",
+      "argv": ["install", "-q", "--quiet"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.duplicate_option",
+        "command": "install",
+        "field": "quiet",
+        "tokenIndex": 2,
+        "firstTokenIndex": 1
+      }
+    },
+    {
+      "id": "qw-install-duplicate-value-flag",
+      "argv": ["install", "--root", "a", "--root=b"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.duplicate_option",
+        "command": "install",
+        "field": "root",
+        "tokenIndex": 3,
+        "firstTokenIndex": 1
+      }
+    },
+    {
+      "id": "qw-install-unexpected-value-on-switch",
+      "argv": ["install", "--quiet=false"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.unexpected_value",
+        "command": "install",
+        "field": "quiet",
+        "tokenIndex": 1
+      }
+    },
+    {
+      "id": "qw-install-unknown-no-negation",
+      "argv": ["install", "--no-quiet"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.unknown_option",
+        "command": "install",
+        "tokenIndex": 1
+      }
+    },
+    {
+      "id": "qw-install-unknown-option-equals",
+      "argv": ["install", "--bogus=1"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.unknown_option",
+        "command": "install",
+        "tokenIndex": 1
+      }
+    },
+    {
+      "id": "qw-install-delimiter-treats-flag-as-positional",
+      "argv": ["install", "--", "--quiet"],
+      "outcome": {
+        "kind": "invocation",
+        "command": "install",
+        "args": {
+          "allowDirty": false,
+          "manifestPos": "--quiet",
+          "quiet": false,
+          "skipSync": false
+        }
+      }
+    },
+    {
+      "id": "qw-install-delimiter-treats-second-delimiter-as-positional",
+      "argv": ["install", "--", "--"],
+      "outcome": {
+        "kind": "invocation",
+        "command": "install",
+        "args": {
+          "allowDirty": false,
+          "manifestPos": "--",
+          "quiet": false,
+          "skipSync": false
+        }
+      }
+    },
+    {
+      "id": "qw-install-unexpected-positional",
+      "argv": ["install", "first", "second"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.unexpected_positional",
+        "command": "install",
+        "tokenIndex": 2
+      }
+    },
+    {
+      "id": "qw-install-mutually-exclusive-manifest-source",
+      "argv": ["install", "manifest", "--manifest=x"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.mutually_exclusive",
+        "command": "install",
+        "group": "manifestSource",
+        "fields": ["manifestPos", "manifestFlag"],
+        "tokenIndex": 2
+      }
+    },
+    {
+      "id": "qw-install-help",
+      "argv": ["install", "--help"],
+      "outcome": {
+        "kind": "control",
+        "action": "help",
+        "node": "install"
+      }
+    },
+    {
+      "id": "qw-install-unexpected-control-mixed",
+      "argv": ["install", "--help", "--quiet"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.unexpected_control",
+        "command": "install",
+        "tokenIndex": 1
+      }
+    },
+    {
+      "id": "qw-warpspace-missing-command",
+      "argv": ["warpspace"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.missing_command",
+        "commandPrefix": "warpspace"
+      }
+    },
+    {
+      "id": "qw-warpspace-branch-help",
+      "argv": ["warpspace", "--help"],
+      "outcome": {
+        "kind": "control",
+        "action": "help",
+        "node": "warpspace"
+      }
+    },
+    {
+      "id": "qw-warpspace-dotted-unknown-command",
+      "argv": ["warpspace.verify"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.unknown_command",
+        "commandPrefix": "",
+        "tokenIndex": 0
+      }
+    },
+    {
+      "id": "qw-warpspace-verify-success",
+      "argv": ["warpspace", "verify", "--mode", "FULL", "a", "b"],
+      "outcome": {
+        "kind": "invocation",
+        "command": "warpspace.verify",
+        "args": {
+          "mode": "FULL",
+          "roots": ["a", "b"]
+        }
+      }
+    },
+    {
+      "id": "qw-warpspace-verify-invalid-enum-separate",
+      "argv": ["warpspace", "verify", "--mode", "SLOW", "a"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_type",
+        "command": "warpspace.verify",
+        "field": "mode",
+        "tokenIndex": 3,
+        "expectedType": "VerifyMode"
+      }
+    },
+    {
+      "id": "qw-warpspace-verify-invalid-enum-equals",
+      "argv": ["warpspace", "verify", "--mode=SLOW", "a"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_type",
+        "command": "warpspace.verify",
+        "field": "mode",
+        "tokenIndex": 2,
+        "expectedType": "VerifyMode"
+      }
+    },
+    {
+      "id": "qw-warpspace-verify-missing-required-roots",
+      "argv": ["warpspace", "verify"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.missing_required",
+        "command": "warpspace.verify",
+        "field": "roots"
+      }
+    }
+  ]
+}
