@@ -8,7 +8,7 @@ mod usage_emit;
 use parser_emit::emit_parser_ts;
 use schemas_emit::emit_schemas_ts;
 use thiserror::Error;
-use types_emit::emit_types_ts;
+use types_emit::{emit_types_ts, validate_ts_type_names};
 use wesley_cli_canon::{CanonError, CanonV1, validate_canon};
 use wesley_cli_schema::SchemaError;
 
@@ -36,6 +36,14 @@ pub enum TypeScriptEmitError {
     /// JSON literal serialization failed.
     #[error("serialization failed: {0}")]
     Serialize(#[from] serde_json::Error),
+    /// A Canon type or command argument type name cannot be emitted safely in TypeScript.
+    #[error("invalid TypeScript type name `{name}`: {reason}")]
+    InvalidTypeName {
+        /// The offending type name from the Canon contract.
+        name: String,
+        /// Why the name is rejected.
+        reason: &'static str,
+    },
 }
 
 /// Emits strict, dependency-free ESM TypeScript (`cli.types.ts`, `cli.parser.ts`,
@@ -44,9 +52,11 @@ pub enum TypeScriptEmitError {
 /// # Errors
 ///
 /// Returns [`TypeScriptEmitError`] if `canon` fails [`wesley_cli_canon::validate_canon`],
+/// a type name collides with TypeScript keywords or built-in exports,
 /// schema emission fails, or literal serialization fails.
 pub fn emit_typescript(canon: &CanonV1) -> Result<TypeScriptBundle, TypeScriptEmitError> {
     let normalized = validate_canon(canon)?;
+    validate_ts_type_names(&normalized)?;
     let types_ts = emit_types_ts(&normalized);
     let parser_ts = emit_parser_ts(&normalized)?;
     let schemas_ts = emit_schemas_ts(&normalized)?;
