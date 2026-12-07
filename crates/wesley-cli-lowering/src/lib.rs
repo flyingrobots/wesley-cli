@@ -3,22 +3,13 @@
 //!
 //! Implements RFC 0001 §2.2 and §3.
 
-use thiserror::Error;
-use wesley_cli_canon::{CanonError, CanonV1};
+#![forbid(unsafe_code)]
+
+mod error;
+
+pub use error::LoweringError;
+use wesley_cli_canon::CanonV1;
 use wesley_ir::WesleyIR;
-
-/// Errors returned while lowering Wesley L1 IR into `wesley.cli.canon/v1`.
-#[derive(Debug, Error, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum LoweringError {
-    /// Lowering is not yet implemented.
-    #[error("lowering is not yet implemented")]
-    NotImplemented,
-
-    /// Downstream `wesley-cli-canon` validation failed.
-    #[error("canon validation failed: {0}")]
-    Canon(#[from] CanonError),
-}
 
 /// Lowers a [`WesleyIR`] document into a validated [`CanonV1`] artifact under
 /// the `cli/v1` semantic profile.
