@@ -1,16 +1,26 @@
 //! Dependency-free TypeScript base emitter for `wesley.cli.canon/v1` (RFC 0001 §6).
 
+mod parley_emit;
 mod parser_emit;
 mod schemas_emit;
 mod types_emit;
 mod usage_emit;
 
+use parley_emit::emit_parley_ts;
 use parser_emit::emit_parser_ts;
 use schemas_emit::emit_schemas_ts;
 use thiserror::Error;
 use types_emit::emit_types_ts;
 use wesley_cli_canon::{CanonError, CanonV1, validate_canon};
 use wesley_cli_schema::SchemaError;
+
+/// Options controlling optional adapter emission in `wesley-cli-typescript`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TypeScriptEmitOptions {
+    /// Emit `cli.parley.ts` binding `ParseResult` and `resultSchemas` to `parley-vous/write`
+    /// (RFC 0001 §7.2). Base files remain byte-identical regardless of this flag.
+    pub parley_vous: bool,
+}
 
 /// Generated dependency-free ESM TypeScript files for a `wesley.cli.canon/v1` contract.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +32,8 @@ pub struct TypeScriptBundle {
     pub parser_ts: String,
     /// `cli.schemas.ts`: Static Draft 2020-12 JSON Schema objects wrapping `wesley-cli-schema`.
     pub schemas_ts: String,
+    /// Optional `cli.parley.ts` adapter emitted when `--parley-vous` is enabled (RFC 0001 §7.2).
+    pub parley_ts: Option<String>,
 }
 
 /// Errors produced during TypeScript base emission.
@@ -46,14 +58,34 @@ pub enum TypeScriptEmitError {
 /// Returns [`TypeScriptEmitError`] if `canon` fails [`wesley_cli_canon::validate_canon`],
 /// schema emission fails, or literal serialization fails.
 pub fn emit_typescript(canon: &CanonV1) -> Result<TypeScriptBundle, TypeScriptEmitError> {
+    emit_typescript_with_options(canon, TypeScriptEmitOptions::default())
+}
+
+/// Emits strict ESM TypeScript for a validated `wesley.cli.canon/v1` contract with optional
+/// adapter modes enabled.
+///
+/// # Errors
+///
+/// Returns [`TypeScriptEmitError`] if `canon` fails [`wesley_cli_canon::validate_canon`],
+/// schema emission fails, or literal serialization fails.
+pub fn emit_typescript_with_options(
+    canon: &CanonV1,
+    options: TypeScriptEmitOptions,
+) -> Result<TypeScriptBundle, TypeScriptEmitError> {
     let normalized = validate_canon(canon)?;
     let types_ts = emit_types_ts(&normalized);
     let parser_ts = emit_parser_ts(&normalized)?;
     let schemas_ts = emit_schemas_ts(&normalized)?;
+    let parley_ts = if options.parley_vous {
+        Some(emit_parley_ts(&normalized)?)
+    } else {
+        None
+    };
 
     Ok(TypeScriptBundle {
         types_ts,
         parser_ts,
         schemas_ts,
+        parley_ts,
     })
 }

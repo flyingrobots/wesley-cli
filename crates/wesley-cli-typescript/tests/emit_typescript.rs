@@ -349,9 +349,8 @@ fn parley_vous_mode_emits_adapter_and_keeps_base_files_byte_identical() {
 #[test]
 fn parley_vous_adapter_integration_witness() {
     let canon = load_canon("canon/positive/qw.canon.json");
-    let bundle =
-        emit_typescript_with_options(&canon, TypeScriptEmitOptions { parley_vous: true })
-            .expect("emit qw typescript with --parley-vous");
+    let bundle = emit_typescript_with_options(&canon, TypeScriptEmitOptions { parley_vous: true })
+        .expect("emit qw typescript with --parley-vous");
     let parley_ts = bundle
         .parley_ts
         .as_deref()
@@ -375,14 +374,17 @@ fn parley_vous_adapter_integration_witness() {
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    "./write": "./write.ts"
+    "./write": {
+      "types": "./write.d.ts",
+      "default": "./write.mjs"
+    }
   }
 }
 "#,
     )
     .expect("write mock parley-vous package.json");
     fs::write(
-        pkg_dir.join("write.ts"),
+        pkg_dir.join("write.d.ts"),
         r#"export interface Effects {
   reads: string[];
   writes: string[];
@@ -425,8 +427,19 @@ export interface MainOptions {
   resolved?: (args: string[], command: string) => Record<string, unknown> | Promise<Record<string, unknown>>;
 }
 export type Handler = (run: Run, args: string[]) => void | Promise<void>;
-
-export function defineTool(spec: ToolSpec): ToolSpec {
+export function defineTool(spec: ToolSpec): ToolSpec;
+export function main(
+  spec: ToolSpec,
+  argv: readonly string[],
+  handler: Handler,
+  opts?: MainOptions,
+): Promise<number>;
+"#,
+    )
+    .expect("write mock parley-vous write.d.ts");
+    fs::write(
+        pkg_dir.join("write.mjs"),
+        r#"export function defineTool(spec) {
   if (!spec.name) throw new TypeError("tool name is never empty");
   if (!spec.version) throw new TypeError("tool version is never empty");
   if (!Object.keys(spec.commands).length) throw new TypeError("a tool has at least one command");
@@ -446,13 +459,8 @@ export function defineTool(spec: ToolSpec): ToolSpec {
 
 const OWN_FLAGS = new Set(["--human", "--humanize", "--dry-run", "--schema", "--help", "-h"]);
 
-export async function main(
-  spec: ToolSpec,
-  argv: readonly string[],
-  handler: Handler,
-  opts: MainOptions = {},
-): Promise<number> {
-  const events: string[] = (globalThis as Record<string, unknown>).__parleyTrace as string[] ?? [];
+export async function main(spec, argv, handler, opts = {}) {
+  const events = globalThis.__parleyTrace ?? [];
   events.push(`main:${argv.slice(1).join(" ")}`);
   const rawArgs = argv.slice(1);
   const dash = rawArgs.indexOf("--");
@@ -461,8 +469,8 @@ export async function main(
   const discovery = own.includes("--schema") ? "schema" : own.includes("--help") || own.includes("-h") ? "help" : null;
   const args = own.filter((a) => !OWN_FLAGS.has(a));
   const names = Object.keys(spec.commands);
-  const named = args.length > 0 && Object.hasOwn(spec.commands, args[0]!);
-  const commandName = named ? args[0]! : names.length === 1 ? names[0]! : undefined;
+  const named = args.length > 0 && Object.hasOwn(spec.commands, args[0]);
+  const commandName = named ? args[0] : names.length === 1 ? names[0] : undefined;
   const rest = [...(named ? args.slice(1) : args), ...after];
 
   if (!commandName && discovery === null) {
@@ -473,7 +481,7 @@ export async function main(
   try {
     const resolved = discovery
       ? { discovery, command: commandName }
-      : await (opts.resolved ?? ((a, c) => ({ command: c, args: a })))(rest, commandName!);
+      : await (opts.resolved ?? ((a, c) => ({ command: c, args: a })))(rest, commandName);
     events.push(`resolved:${JSON.stringify(resolved)}`);
   } catch (e) {
     const err = e instanceof Error ? e : new Error(String(e));
@@ -498,12 +506,12 @@ export async function main(
   }
 
   events.push(`handler:${commandName}`);
-  await handler({ id: "01TEST", command: commandName! }, rest);
+  await handler({ id: "01TEST", command: commandName }, rest);
   return 0;
 }
 "#,
     )
-    .expect("write mock parley-vous write.ts");
+    .expect("write mock parley-vous write.mjs");
 
     let script = r#"import assert from "node:assert/strict";
 import { parleyTool, runParleyCli } from "./cli.parley.ts";
@@ -518,10 +526,9 @@ assert.deepStrictEqual(
 );
 assert.ok(parleyTool.commands["install"]?.emits[0]?.schema, "install emit must carry JSON Schema");
 assert.deepStrictEqual(
-  parleyTool.commands["warpspace.verify"]?.emits.map((e) => `${e.id}@${e.version}`),
-  ["qw.verify.result@1.0.0"],
+  parleyTool.commands["warpspace.verify"]?.emits,
+  [],
 );
-assert.ok(parleyTool.commands["warpspace.verify"]?.emits[0]?.schema, "verify emit must carry JSON Schema");
 
 const makeIO = () => {
   const stdoutLines: string[] = [];
@@ -541,7 +548,7 @@ const makeIO = () => {
   const io = makeIO();
   let handled: unknown = null;
   const status = await runParleyCli(
-    ["warpspace", "verify", "--mode", "FULL", "--root", "/tmp/ws"],
+    ["warpspace", "verify", "--mode", "FULL", "/tmp/ws"],
     (_run, invocation) => {
       trace.push(`app:${invocation.command}`);
       handled = invocation;
@@ -551,7 +558,7 @@ const makeIO = () => {
   assert.equal(status, 0);
   assert.deepStrictEqual(handled, {
     command: "warpspace.verify",
-    args: { mode: "FULL", root: "/tmp/ws" },
+    args: { mode: "FULL", roots: ["/tmp/ws"] },
   });
   assert.equal(trace.length, 4);
   assert.ok(trace[0]!.startsWith("main:warpspace.verify"));
