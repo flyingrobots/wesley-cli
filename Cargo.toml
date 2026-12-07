@@ -3,6 +3,7 @@ members = [
     "crates/wesley-cli",
     "crates/wesley-cli-lowering",
     "crates/wesley-cli-schema",
+    "crates/wesley-cli-typescript",
 ]
 resolver = "2"
 
