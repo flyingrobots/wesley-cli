@@ -55,8 +55,8 @@ fn run_js_harness(dir: &Path, script_name: &str, script_body: &str) {
 }
 
 fn build_argv_harness_script(vectors: &Value, expected_version: &str) -> String {
-    let cases_json = serde_json::to_string(vectors.get("cases").expect("cases array"))
-        .expect("serialize cases");
+    let cases_json =
+        serde_json::to_string(vectors.get("cases").expect("cases array")).expect("serialize cases");
     let version_json = serde_json::to_string(expected_version).expect("serialize version");
     format!(
         r#"import assert from "node:assert/strict";
@@ -194,8 +194,7 @@ fn render_usage_is_pure_and_handles_hostile_prototype_keys() {
     let usage_facts = load_json("usage/qw-usage.json");
     let facts_json = serde_json::to_string(&usage_facts).expect("serialize usage facts");
 
-    let temp_dir =
-        std::env::temp_dir().join(format!("wesley-cli-ts-usage-{}", std::process::id()));
+    let temp_dir = std::env::temp_dir().join(format!("wesley-cli-ts-usage-{}", std::process::id()));
     let _ = fs::remove_dir_all(&temp_dir);
     fs::create_dir_all(&temp_dir).expect("create temp dir");
     write_bundle(&temp_dir, &bundle);
@@ -263,8 +262,16 @@ assert.equal(({{}}).root, undefined);
 fn emits_result_types_and_schemas_for_qw_and_unicode_literals() {
     let qw = load_canon("canon/positive/qw.canon.json");
     let qw_bundle = emit_typescript(&qw).expect("emit qw");
-    assert!(qw_bundle.types_ts.contains("export interface InstallResult"));
-    assert!(qw_bundle.types_ts.contains("export type VerifyMode = \"FAST\" | \"FULL\""));
+    assert!(
+        qw_bundle
+            .types_ts
+            .contains("export interface InstallResult")
+    );
+    assert!(
+        qw_bundle
+            .types_ts
+            .contains("export type VerifyMode = \"FAST\" | \"FULL\"")
+    );
     assert!(qw_bundle.schemas_ts.contains("qw.install.result"));
 
     let num = load_canon("canon/positive/numeric-and-list.canon.json");
