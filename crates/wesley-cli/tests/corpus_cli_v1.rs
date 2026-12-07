@@ -451,9 +451,11 @@ fn argv_vectors_match_rfc_0001_diagnostic_coordinates_and_cover_controls() {
                             assert!(command_prefix.is_some());
                             assert!(token_index.is_some());
                         }
-                        "cli.unexpected_control"
-                        | "cli.unknown_option"
-                        | "cli.unexpected_positional" => {
+                        "cli.unexpected_control" => {
+                            assert!(command.is_some() || command_prefix.is_some());
+                            assert!(token_index.is_some());
+                        }
+                        "cli.unknown_option" | "cli.unexpected_positional" => {
                             assert!(command.is_some());
                             assert!(token_index.is_some());
                         }
@@ -596,6 +598,8 @@ fn usage_facts_and_payload_vectors_validate_against_contracts_and_schema() {
             fingerprint_v1(&contract).expect("fingerprint"),
             file.contract_sha256
         );
+        let schema_bundle =
+            wesley_cli_schema::emit_schemas(&contract).expect("emit schemas for payload contract");
 
         for case in &file.cases {
             if case.valid {
@@ -625,11 +629,59 @@ fn usage_facts_and_payload_vectors_validate_against_contracts_and_schema() {
                 {
                     assert_eq!(error_category(&err), expected_cat);
                 }
-            } else {
-                assert!(
-                    !case.target.is_empty(),
-                    "payload case {} must name a target",
+            } else if case.target == "invocation" {
+                let inv_validator = jsonschema::validator_for(&schema_bundle.invocation)
+                    .expect("compile invocation schema");
+                assert_eq!(
+                    inv_validator.is_valid(&case.payload),
+                    case.valid,
+                    "invocation payload {} schema validity mismatch",
                     case.id
+                );
+            } else if let Some(cmd_id) = case.target.strip_prefix("args:") {
+                let cmd_schema = schema_bundle.commands.get(cmd_id).unwrap_or_else(|| {
+                    panic!(
+                        "payload case {} references unknown command `{cmd_id}`",
+                        case.id
+                    )
+                });
+                let cmd_validator =
+                    jsonschema::validator_for(cmd_schema).expect("compile command args schema");
+                assert_eq!(
+                    cmd_validator.is_valid(&case.payload),
+                    case.valid,
+                    "args payload {} schema validity mismatch",
+                    case.id
+                );
+            } else if let Some(rest) = case.target.strip_prefix("result:") {
+                let (res_id, res_ver) = rest.split_once('@').unwrap_or_else(|| {
+                    panic!(
+                        "payload case {} result target `{}` must have `id@version`",
+                        case.id, case.target
+                    )
+                });
+                let result_schema = schema_bundle
+                    .results
+                    .iter()
+                    .find(|r| r.id == res_id && r.version == res_ver)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "payload case {} references unknown result `{res_id}@{res_ver}`",
+                            case.id
+                        )
+                    });
+                let res_validator = jsonschema::validator_for(&result_schema.schema)
+                    .expect("compile result schema");
+                assert_eq!(
+                    res_validator.is_valid(&case.payload),
+                    case.valid,
+                    "result payload {} schema validity mismatch",
+                    case.id
+                );
+            } else {
+                panic!(
+                    "unknown payload target `{}` in case `{}`",
+                    case.target, case.id
                 );
             }
         }

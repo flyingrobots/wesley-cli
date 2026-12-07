@@ -117,6 +117,89 @@
         "kind": "qw.install.result",
         "ok": true
       }
+    },
+    {
+      "id": "install-args-valid-minimal",
+      "target": "args:install",
+      "valid": true,
+      "payload": {
+        "allowDirty": false,
+        "quiet": false,
+        "skipSync": false
+      }
+    },
+    {
+      "id": "install-args-valid-with-manifest-flag",
+      "target": "args:install",
+      "valid": true,
+      "payload": {
+        "allowDirty": true,
+        "manifestFlag": "warp.toml",
+        "quiet": true,
+        "skipSync": false
+      }
+    },
+    {
+      "id": "install-args-invalid-exclusive-group",
+      "target": "args:install",
+      "valid": false,
+      "payload": {
+        "allowDirty": false,
+        "manifestFlag": "a.toml",
+        "manifestPos": "b.toml",
+        "quiet": false,
+        "skipSync": false
+      }
+    },
+    {
+      "id": "install-args-invalid-unknown-property",
+      "target": "args:install",
+      "valid": false,
+      "payload": {
+        "allowDirty": false,
+        "extra": "nope",
+        "quiet": false,
+        "skipSync": false
+      }
+    },
+    {
+      "id": "verify-args-valid",
+      "target": "args:warpspace.verify",
+      "valid": true,
+      "payload": {
+        "mode": "FULL",
+        "roots": ["a", "b"]
+      }
+    },
+    {
+      "id": "verify-args-invalid-empty-roots",
+      "target": "args:warpspace.verify",
+      "valid": false,
+      "payload": {
+        "mode": "FAST",
+        "roots": []
+      }
+    },
+    {
+      "id": "qw-invocation-valid-verify",
+      "target": "invocation",
+      "valid": true,
+      "payload": {
+        "command": "warpspace.verify",
+        "args": {
+          "mode": "FAST",
+          "roots": ["."]
+        }
+      }
+    },
+    {
+      "id": "qw-invocation-invalid-unknown-command",
+      "target": "invocation",
+      "valid": false,
+      "payload": {
+        "command": "unknown.cmd",
+        "args": {}
+      }
     }
   ]
 }
