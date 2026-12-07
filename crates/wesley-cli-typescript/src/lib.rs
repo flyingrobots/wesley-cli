@@ -1,1 +1,59 @@
 //! Dependency-free TypeScript base emitter for `wesley.cli.canon/v1` (RFC 0001 §6).
+
+mod parser_emit;
+mod schemas_emit;
+mod types_emit;
+mod usage_emit;
+
+use parser_emit::emit_parser_ts;
+use schemas_emit::emit_schemas_ts;
+use thiserror::Error;
+use types_emit::emit_types_ts;
+use wesley_cli_canon::{CanonError, CanonV1, validate_canon};
+use wesley_cli_schema::SchemaError;
+
+/// Generated dependency-free ESM TypeScript files for a `wesley.cli.canon/v1` contract.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeScriptBundle {
+    /// `cli.types.ts`: Named command argument/result types, `CliArgs`, `CliAction`,
+    /// `CliDiagnostic`, `CliError`, and `ParseResult`.
+    pub types_ts: String,
+    /// `cli.parser.ts`: Pure `parseCli` and `renderUsage` implementation with zero runtime dependencies.
+    pub parser_ts: String,
+    /// `cli.schemas.ts`: Static Draft 2020-12 JSON Schema objects wrapping `wesley-cli-schema`.
+    pub schemas_ts: String,
+}
+
+/// Errors produced during TypeScript base emission.
+#[derive(Debug, Error)]
+pub enum TypeScriptEmitError {
+    /// The input `CanonV1` artifact failed validation.
+    #[error("invalid canon artifact: {0}")]
+    InvalidCanon(#[from] CanonError),
+    /// Shared JSON Schema emission failed.
+    #[error("schema emission failed: {0}")]
+    Schema(#[from] SchemaError),
+    /// JSON literal serialization failed.
+    #[error("serialization failed: {0}")]
+    Serialize(#[from] serde_json::Error),
+}
+
+/// Emits strict, dependency-free ESM TypeScript (`cli.types.ts`, `cli.parser.ts`,
+/// `cli.schemas.ts`) for a validated `wesley.cli.canon/v1` contract.
+///
+/// # Errors
+///
+/// Returns [`TypeScriptEmitError`] if `canon` fails [`wesley_cli_canon::validate_canon`],
+/// schema emission fails, or literal serialization fails.
+pub fn emit_typescript(canon: &CanonV1) -> Result<TypeScriptBundle, TypeScriptEmitError> {
+    let normalized = validate_canon(canon)?;
+    let types_ts = emit_types_ts(&normalized);
+    let parser_ts = emit_parser_ts(&normalized)?;
+    let schemas_ts = emit_schemas_ts(&normalized)?;
+
+    Ok(TypeScriptBundle {
+        types_ts,
+        parser_ts,
+        schemas_ts,
+    })
+}
