@@ -4,6 +4,7 @@ All notable changes to `wesley-cli` are documented in this file.
 
 ## Unreleased
 
+- Added deterministic provenance manifest emission (`cli.provenance.json`, `wesley.cli.typescript.provenance/v1`) and fail-closed atomic directory staging (`emit_to_dir`, `write_typescript_bundle_atomic`) in `wesley-cli-typescript` across all four generation modes (RFC 0001 §8.2, Gate G5, `flyingrobots/wesley-cli#7`, `Refs flyingrobots/wesley#1067`).
 - Added optional `--parley-vous` adapter emitter (`cli.parley.ts`) in `wesley-cli-typescript` binding `ParseResult` and per-command `emits` schemas to `parley-vous/write` while keeping base files byte-identical (RFC 0001 §7.2, `flyingrobots/wesley-cli#6`, `Refs flyingrobots/wesley#1066`).
 - Added optional `--zod` mode (`emit_typescript_with_options` / `cli.zod.ts`) to `wesley-cli-typescript` with strict noncoercing Zod v4 validators and differential parity against `cli.schemas.ts` (RFC 0001 §7.1, `flyingrobots/wesley-cli#5`, `Refs flyingrobots/wesley#1065`).
 - Added `wesley-cli-typescript` crate implementing dependency-free ESM TypeScript base emission (`cli.types.ts`, `cli.parser.ts`, `cli.schemas.ts`) for `wesley.cli.canon/v1` contracts (RFC 0001 §4 & §6, `flyingrobots/wesley-cli#4`, `Refs flyingrobots/wesley#1064`).

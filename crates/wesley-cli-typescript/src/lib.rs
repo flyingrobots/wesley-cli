@@ -2,6 +2,7 @@
 
 mod parley_emit;
 mod parser_emit;
+mod provenance;
 mod schemas_emit;
 mod types_emit;
 mod usage_emit;
@@ -9,6 +10,12 @@ mod zod_emit;
 
 use parley_emit::emit_parley_ts;
 use parser_emit::emit_parser_ts;
+pub use provenance::{
+    PROVENANCE_MANIFEST_FILENAME, PROVENANCE_MANIFEST_VERSION, ProvenanceEmitter,
+    ProvenanceManifest, ProvenanceMetadata, ProvenanceModes, ProvenanceOutputEntry,
+    emit_provenance_manifest, emit_provenance_manifest_json, emit_to_dir,
+    write_typescript_bundle_atomic,
+};
 use schemas_emit::emit_schemas_ts;
 use thiserror::Error;
 use types_emit::{emit_types_ts, validate_ts_type_names};
@@ -54,6 +61,12 @@ pub enum TypeScriptEmitError {
     /// JSON literal serialization failed.
     #[error("serialization failed: {0}")]
     Serialize(#[from] serde_json::Error),
+    /// Filesystem staging or publication failed.
+    #[error("filesystem operation failed: {0}")]
+    Io(#[from] std::io::Error),
+    /// Provenance metadata or manifest verification failed.
+    #[error("invalid provenance metadata: {0}")]
+    InvalidProvenance(String),
     /// A Canon type or command argument type name cannot be emitted safely in TypeScript.
     #[error("invalid TypeScript type name `{name}`: {reason}")]
     InvalidTypeName {
