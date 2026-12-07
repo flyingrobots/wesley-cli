@@ -1,0 +1,450 @@
+{
+  "version": "1.0.0",
+  "types": [
+    {
+      "name": "InstallArgs",
+      "kind": "INPUT_OBJECT",
+      "description": "Install a WARPSpace.",
+      "directives": {
+        "cliCommand": {
+          "name": "install",
+          "intent": "Lock, sync, project runtime, and verify a WARPSpace",
+          "idempotent": false,
+          "network": true,
+          "emits": [
+            "InstallResult"
+          ]
+        }
+      },
+      "fields": [
+        {
+          "name": "manifestPos",
+          "type": {
+            "base": "String",
+            "nullable": true,
+            "isList": false
+          },
+          "directives": {
+            "pos": {
+              "index": 0
+            },
+            "exclusive": {
+              "group": "manifestSource"
+            }
+          }
+        },
+        {
+          "name": "manifestFlag",
+          "type": {
+            "base": "String",
+            "nullable": true,
+            "isList": false
+          },
+          "directives": {
+            "flag": {
+              "name": "--manifest"
+            },
+            "exclusive": {
+              "group": "manifestSource"
+            }
+          }
+        },
+        {
+          "name": "root",
+          "type": {
+            "base": "String",
+            "nullable": true,
+            "isList": false
+          },
+          "directives": {
+            "flag": {
+              "name": "--root"
+            }
+          }
+        },
+        {
+          "name": "lock",
+          "type": {
+            "base": "String",
+            "nullable": true,
+            "isList": false
+          },
+          "directives": {
+            "flag": {
+              "name": "--lock"
+            }
+          }
+        },
+        {
+          "name": "allowDirty",
+          "type": {
+            "base": "Boolean",
+            "nullable": false,
+            "isList": false
+          },
+          "defaultValue": false,
+          "directives": {
+            "flag": {
+              "name": "--allow-dirty"
+            }
+          }
+        },
+        {
+          "name": "skipSync",
+          "type": {
+            "base": "Boolean",
+            "nullable": false,
+            "isList": false
+          },
+          "defaultValue": false,
+          "directives": {
+            "flag": {
+              "name": "--skip-sync"
+            }
+          }
+        },
+        {
+          "name": "quiet",
+          "type": {
+            "base": "Boolean",
+            "nullable": false,
+            "isList": false
+          },
+          "defaultValue": false,
+          "directives": {
+            "flag": {
+              "name": "--quiet",
+              "short": "-q"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "InstallResult",
+      "kind": "OBJECT",
+      "directives": {
+        "cliResult": {
+          "id": "qw.install.result",
+          "version": "1.0.0"
+        }
+      },
+      "fields": [
+        {
+          "name": "kind",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "ok",
+          "type": {
+            "base": "Boolean",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "manifestPath",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "lockPath",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "root",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        }
+      ]
+    },
+    {
+      "name": "Query",
+      "kind": "OBJECT",
+      "directives": {},
+      "fields": [
+        {
+          "name": "_cli",
+          "type": {
+            "base": "Boolean",
+            "nullable": true,
+            "isList": false
+          },
+          "directives": {}
+        }
+      ]
+    },
+    {
+      "name": "VerifyArgs",
+      "kind": "INPUT_OBJECT",
+      "directives": {
+        "cliCommand": {
+          "name": "warpspace.verify",
+          "intent": "Verify a local WARPSpace",
+          "idempotent": true,
+          "network": false
+        }
+      },
+      "fields": [
+        {
+          "name": "mode",
+          "type": {
+            "base": "VerifyMode",
+            "nullable": false,
+            "isList": false
+          },
+          "defaultValue": "FAST",
+          "directives": {
+            "flag": {
+              "name": "--mode"
+            }
+          }
+        },
+        {
+          "name": "roots",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": true,
+            "listItemNullable": false
+          },
+          "directives": {
+            "pos": {
+              "index": 0,
+              "rest": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "VerifyMode",
+      "kind": "ENUM",
+      "directives": {},
+      "enumValues": [
+        "FAST",
+        "FULL"
+      ]
+    }
+  ],
+  "directiveDefinitions": [
+    {
+      "name": "cliCommand",
+      "arguments": [
+        {
+          "name": "name",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "intent",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "idempotent",
+          "type": {
+            "base": "Boolean",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "network",
+          "type": {
+            "base": "Boolean",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "emits",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": true,
+            "listItemNullable": false
+          },
+          "defaultValue": [],
+          "directives": {}
+        }
+      ],
+      "locations": [
+        "INPUT_OBJECT"
+      ],
+      "repeatable": false
+    },
+    {
+      "name": "cliResult",
+      "arguments": [
+        {
+          "name": "id",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "version",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        }
+      ],
+      "locations": [
+        "OBJECT"
+      ],
+      "repeatable": false
+    },
+    {
+      "name": "cliTool",
+      "arguments": [
+        {
+          "name": "name",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "version",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "intent",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        }
+      ],
+      "locations": [
+        "SCHEMA"
+      ],
+      "repeatable": false
+    },
+    {
+      "name": "exclusive",
+      "arguments": [
+        {
+          "name": "group",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        }
+      ],
+      "locations": [
+        "INPUT_FIELD_DEFINITION"
+      ],
+      "repeatable": false
+    },
+    {
+      "name": "flag",
+      "arguments": [
+        {
+          "name": "name",
+          "type": {
+            "base": "String",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "short",
+          "type": {
+            "base": "String",
+            "nullable": true,
+            "isList": false
+          },
+          "directives": {}
+        }
+      ],
+      "locations": [
+        "INPUT_FIELD_DEFINITION"
+      ],
+      "repeatable": false
+    },
+    {
+      "name": "pos",
+      "arguments": [
+        {
+          "name": "index",
+          "type": {
+            "base": "Int",
+            "nullable": false,
+            "isList": false
+          },
+          "directives": {}
+        },
+        {
+          "name": "rest",
+          "type": {
+            "base": "Boolean",
+            "nullable": true,
+            "isList": false
+          },
+          "defaultValue": false,
+          "directives": {}
+        }
+      ],
+      "locations": [
+        "INPUT_FIELD_DEFINITION"
+      ],
+      "repeatable": false
+    }
+  ],
+  "schemaDirectives": {
+    "cliTool": {
+      "name": "qw",
+      "version": "1.0.0",
+      "intent": "Manage WARPSpace"
+    }
+  }
+}
