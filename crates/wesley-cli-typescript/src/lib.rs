@@ -5,6 +5,7 @@ mod parser_emit;
 mod schemas_emit;
 mod types_emit;
 mod usage_emit;
+mod zod_emit;
 
 use parley_emit::emit_parley_ts;
 use parser_emit::emit_parser_ts;
@@ -13,10 +14,13 @@ use thiserror::Error;
 use types_emit::{emit_types_ts, validate_ts_type_names};
 use wesley_cli_canon::{CanonError, CanonV1, validate_canon};
 use wesley_cli_schema::SchemaError;
+use zod_emit::emit_zod_ts;
 
-/// Options controlling optional adapter emission in `wesley-cli-typescript`.
+/// Options controlling optional target integrations for TypeScript emission.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TypeScriptEmitOptions {
+    /// Emit optional `cli.zod.ts` strict runtime validators (RFC 0001 §7.1).
+    pub zod: bool,
     /// Emit `cli.parley.ts` binding `ParseResult` and `resultSchemas` to `parley-vous/write`
     /// (RFC 0001 §7.2). Base files remain byte-identical regardless of this flag.
     pub parley_vous: bool,
@@ -32,6 +36,8 @@ pub struct TypeScriptBundle {
     pub parser_ts: String,
     /// `cli.schemas.ts`: Static Draft 2020-12 JSON Schema objects wrapping `wesley-cli-schema`.
     pub schemas_ts: String,
+    /// `cli.zod.ts`: Optional strict, noncoercing Zod v4 validators (RFC 0001 §7.1).
+    pub zod_ts: Option<String>,
     /// Optional `cli.parley.ts` adapter emitted when `--parley-vous` is enabled (RFC 0001 §7.2).
     pub parley_ts: Option<String>,
 }
@@ -70,12 +76,13 @@ pub fn emit_typescript(canon: &CanonV1) -> Result<TypeScriptBundle, TypeScriptEm
     emit_typescript_with_options(canon, TypeScriptEmitOptions::default())
 }
 
-/// Emits strict ESM TypeScript for a validated `wesley.cli.canon/v1` contract with optional
-/// adapter modes enabled.
+/// Emits strict ESM TypeScript (`cli.types.ts`, `cli.parser.ts`, `cli.schemas.ts`, and
+/// optional `cli.zod.ts` / `cli.parley.ts`) for a validated `wesley.cli.canon/v1` contract.
 ///
 /// # Errors
 ///
 /// Returns [`TypeScriptEmitError`] if `canon` fails [`wesley_cli_canon::validate_canon`],
+/// a type name collides with TypeScript keywords or built-in exports,
 /// schema emission fails, or literal serialization fails.
 pub fn emit_typescript_with_options(
     canon: &CanonV1,
@@ -86,6 +93,11 @@ pub fn emit_typescript_with_options(
     let types_ts = emit_types_ts(&normalized);
     let parser_ts = emit_parser_ts(&normalized)?;
     let schemas_ts = emit_schemas_ts(&normalized)?;
+    let zod_ts = if options.zod {
+        Some(emit_zod_ts(&normalized)?)
+    } else {
+        None
+    };
     let parley_ts = if options.parley_vous {
         Some(emit_parley_ts(&normalized)?)
     } else {
@@ -96,6 +108,7 @@ pub fn emit_typescript_with_options(
         types_ts,
         parser_ts,
         schemas_ts,
+        zod_ts,
         parley_ts,
     })
 }

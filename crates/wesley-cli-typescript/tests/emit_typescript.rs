@@ -493,12 +493,22 @@ fn emits_result_types_and_schemas_for_qw_and_unicode_literals() {
 fn parley_vous_mode_emits_adapter_and_keeps_base_files_byte_identical() {
     let canon = load_canon("canon/positive/qw.canon.json");
     let bundle_default = emit_typescript(&canon).expect("emit default qw typescript");
-    let bundle_parley_a =
-        emit_typescript_with_options(&canon, TypeScriptEmitOptions { parley_vous: true })
-            .expect("emit qw typescript with --parley-vous");
-    let bundle_parley_b =
-        emit_typescript_with_options(&canon, TypeScriptEmitOptions { parley_vous: true })
-            .expect("emit qw typescript with --parley-vous deterministically");
+    let bundle_parley_a = emit_typescript_with_options(
+        &canon,
+        TypeScriptEmitOptions {
+            parley_vous: true,
+            ..TypeScriptEmitOptions::default()
+        },
+    )
+    .expect("emit qw typescript with --parley-vous");
+    let bundle_parley_b = emit_typescript_with_options(
+        &canon,
+        TypeScriptEmitOptions {
+            parley_vous: true,
+            ..TypeScriptEmitOptions::default()
+        },
+    )
+    .expect("emit qw typescript with --parley-vous deterministically");
 
     assert!(
         bundle_default.parley_ts.is_none(),
@@ -550,8 +560,14 @@ fn parley_vous_mode_emits_adapter_and_keeps_base_files_byte_identical() {
 #[test]
 fn parley_vous_adapter_integration_witness() {
     let canon = load_canon("canon/positive/qw.canon.json");
-    let bundle = emit_typescript_with_options(&canon, TypeScriptEmitOptions { parley_vous: true })
-        .expect("emit qw typescript with --parley-vous");
+    let bundle = emit_typescript_with_options(
+        &canon,
+        TypeScriptEmitOptions {
+            parley_vous: true,
+            ..TypeScriptEmitOptions::default()
+        },
+    )
+    .expect("emit qw typescript with --parley-vous");
     let parley_ts = bundle
         .parley_ts
         .as_deref()
@@ -718,8 +734,14 @@ fn emitted_typescript_typechecks_under_strict_tsc() {
 #[test]
 fn parley_vous_typescript_typechecks_under_strict_tsc() {
     let qw = load_canon("canon/positive/qw.canon.json");
-    let bundle = emit_typescript_with_options(&qw, TypeScriptEmitOptions { parley_vous: true })
-        .expect("emit qw with --parley-vous");
+    let bundle = emit_typescript_with_options(
+        &qw,
+        TypeScriptEmitOptions {
+            parley_vous: true,
+            ..TypeScriptEmitOptions::default()
+        },
+    )
+    .expect("emit qw with --parley-vous");
     let parley_ts = bundle
         .parley_ts
         .as_deref()
