@@ -98,12 +98,30 @@ fn zod_mode_preserves_base_files_byte_identical_and_is_deterministic() {
     ] {
         let canon = load_canon(fixture);
         let default_bundle = emit_typescript(&canon).expect("emit default");
-        let off_bundle = emit_typescript_with_options(&canon, TypeScriptEmitOptions { zod: false })
-            .expect("emit zod=false");
-        let on_a = emit_typescript_with_options(&canon, TypeScriptEmitOptions { zod: true })
-            .expect("emit zod=true (A)");
-        let on_b = emit_typescript_with_options(&canon, TypeScriptEmitOptions { zod: true })
-            .expect("emit zod=true (B)");
+        let off_bundle = emit_typescript_with_options(
+            &canon,
+            TypeScriptEmitOptions {
+                zod: false,
+                ..Default::default()
+            },
+        )
+        .expect("emit zod=false");
+        let on_a = emit_typescript_with_options(
+            &canon,
+            TypeScriptEmitOptions {
+                zod: true,
+                ..Default::default()
+            },
+        )
+        .expect("emit zod=true (A)");
+        let on_b = emit_typescript_with_options(
+            &canon,
+            TypeScriptEmitOptions {
+                zod: true,
+                ..Default::default()
+            },
+        )
+        .expect("emit zod=true (B)");
 
         assert_eq!(default_bundle, off_bundle);
         assert!(off_bundle.zod_ts.is_none());
@@ -157,13 +175,25 @@ fn zod_mode_preserves_base_files_byte_identical_and_is_deterministic() {
 fn zod_matches_json_schema_differential_parity_on_corpus_and_edge_vectors() {
     let qw = load_canon("canon/positive/qw.canon.json");
     let qw_schemas = emit_schemas(&qw).expect("emit qw schemas");
-    let qw_bundle = emit_typescript_with_options(&qw, TypeScriptEmitOptions { zod: true })
-        .expect("emit qw zod");
+    let qw_bundle = emit_typescript_with_options(
+        &qw,
+        TypeScriptEmitOptions {
+            zod: true,
+            ..Default::default()
+        },
+    )
+    .expect("emit qw zod");
 
     let num = load_canon("canon/positive/numeric-and-list.canon.json");
     let num_schemas = emit_schemas(&num).expect("emit num schemas");
-    let num_bundle = emit_typescript_with_options(&num, TypeScriptEmitOptions { zod: true })
-        .expect("emit num zod");
+    let num_bundle = emit_typescript_with_options(
+        &num,
+        TypeScriptEmitOptions {
+            zod: true,
+            ..Default::default()
+        },
+    )
+    .expect("emit num zod");
 
     // Compile JSON Schema validators in Rust for differential parity.
     let qw_inv_val = jsonschema::validator_for(&qw_schemas.invocation).expect("qw inv validator");

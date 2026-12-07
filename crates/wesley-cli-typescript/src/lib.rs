@@ -1,11 +1,13 @@
 //! Dependency-free TypeScript base emitter for `wesley.cli.canon/v1` (RFC 0001 §6).
 
+mod parley_emit;
 mod parser_emit;
 mod schemas_emit;
 mod types_emit;
 mod usage_emit;
 mod zod_emit;
 
+use parley_emit::emit_parley_ts;
 use parser_emit::emit_parser_ts;
 use schemas_emit::emit_schemas_ts;
 use thiserror::Error;
@@ -19,6 +21,9 @@ use zod_emit::emit_zod_ts;
 pub struct TypeScriptEmitOptions {
     /// Emit optional `cli.zod.ts` strict runtime validators (RFC 0001 §7.1).
     pub zod: bool,
+    /// Emit `cli.parley.ts` binding `ParseResult` and `resultSchemas` to `parley-vous/write`
+    /// (RFC 0001 §7.2). Base files remain byte-identical regardless of this flag.
+    pub parley_vous: bool,
 }
 
 /// Generated dependency-free ESM TypeScript files for a `wesley.cli.canon/v1` contract.
@@ -33,6 +38,8 @@ pub struct TypeScriptBundle {
     pub schemas_ts: String,
     /// `cli.zod.ts`: Optional strict, noncoercing Zod v4 validators (RFC 0001 §7.1).
     pub zod_ts: Option<String>,
+    /// Optional `cli.parley.ts` adapter emitted when `--parley-vous` is enabled (RFC 0001 §7.2).
+    pub parley_ts: Option<String>,
 }
 
 /// Errors produced during TypeScript base emission.
@@ -61,7 +68,7 @@ pub fn emit_typescript(canon: &CanonV1) -> Result<TypeScriptBundle, TypeScriptEm
 }
 
 /// Emits strict ESM TypeScript (`cli.types.ts`, `cli.parser.ts`, `cli.schemas.ts`, and
-/// optionally `cli.zod.ts`) for a validated `wesley.cli.canon/v1` contract.
+/// optionally `cli.zod.ts` / `cli.parley.ts`) for a validated `wesley.cli.canon/v1` contract.
 ///
 /// # Errors
 ///
@@ -80,11 +87,17 @@ pub fn emit_typescript_with_options(
     } else {
         None
     };
+    let parley_ts = if options.parley_vous {
+        Some(emit_parley_ts(&normalized)?)
+    } else {
+        None
+    };
 
     Ok(TypeScriptBundle {
         types_ts,
         parser_ts,
         schemas_ts,
         zod_ts,
+        parley_ts,
     })
 }
