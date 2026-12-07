@@ -285,3 +285,61 @@ fn emits_result_types_and_schemas_for_qw_and_unicode_literals() {
         "Unicode intent must be emitted safely"
     );
 }
+
+#[test]
+fn emitted_typescript_typechecks_under_strict_tsc() {
+    let qw = load_canon("canon/positive/qw.canon.json");
+    let bundle = emit_typescript(&qw).expect("emit qw");
+    let temp_dir = std::env::temp_dir().join(format!("wesley_cli_ts_tsc_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_dir);
+    fs::create_dir_all(&temp_dir).expect("create temp dir");
+    write_bundle(&temp_dir, &bundle);
+
+    let tsconfig = serde_json::json!({
+        "compilerOptions": {
+            "strict": true,
+            "noUncheckedIndexedAccess": true,
+            "exactOptionalPropertyTypes": true,
+            "target": "ES2022",
+            "module": "NodeNext",
+            "moduleResolution": "NodeNext",
+            "allowImportingTsExtensions": true,
+            "noEmit": true,
+            "skipLibCheck": true
+        },
+        "include": ["cli.types.ts", "cli.parser.ts", "cli.schemas.ts"]
+    });
+    fs::write(
+        temp_dir.join("tsconfig.json"),
+        serde_json::to_string_pretty(&tsconfig).expect("serialize tsconfig"),
+    )
+    .expect("write tsconfig.json");
+
+    let direct_tsc = Command::new("tsc")
+        .args(["--project", "tsconfig.json"])
+        .current_dir(&temp_dir)
+        .output();
+
+    let out = match direct_tsc {
+        Ok(out) => out,
+        Err(_) => Command::new("bunx")
+            .args([
+                "--package",
+                "typescript",
+                "tsc",
+                "--project",
+                "tsconfig.json",
+            ])
+            .current_dir(&temp_dir)
+            .output()
+            .expect("run tsc via bunx"),
+    };
+
+    assert!(
+        out.status.success(),
+        "tsc --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes failed:\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+    let _ = fs::remove_dir_all(&temp_dir);
+}
