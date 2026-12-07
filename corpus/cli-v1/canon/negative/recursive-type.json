@@ -1,0 +1,51 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "bad",
+    "version": "1.0.0",
+    "intent": "Recursive object type cycle"
+  },
+  "commands": [
+    {
+      "id": "run",
+      "path": ["run"],
+      "argsType": "RunArgs",
+      "intent": "Run",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [],
+      "exclusiveGroups": [],
+      "emits": [
+        {
+          "id": "bad.node.result",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "id": "bad.node.result",
+      "version": "1.0.0",
+      "rootType": "NodeResult"
+    }
+  ],
+  "types": [
+    {
+      "kind": "OBJECT",
+      "name": "NodeResult",
+      "fields": [
+        {
+          "name": "next",
+          "type": {
+            "kind": "OBJECT",
+            "name": "NodeResult",
+            "nullable": true
+          }
+        }
+      ]
+    }
+  ]
+}

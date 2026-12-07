@@ -394,6 +394,58 @@
         "command": "warpspace.verify",
         "field": "roots"
       }
+    },
+    {
+      "id": "qw-warpspace-help-short-h",
+      "argv": ["warpspace", "-h"],
+      "outcome": {
+        "kind": "control",
+        "action": "help",
+        "node": "warpspace"
+      }
+    },
+    {
+      "id": "qw-warpspace-verify-help-short-h",
+      "argv": ["warpspace", "verify", "-h"],
+      "outcome": {
+        "kind": "control",
+        "action": "help",
+        "node": "warpspace.verify"
+      }
+    },
+    {
+      "id": "qw-warpspace-branch-unexpected-control",
+      "argv": ["warpspace", "--help", "verify"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.unexpected_control",
+        "commandPrefix": "warpspace",
+        "tokenIndex": 1
+      }
+    },
+    {
+      "id": "qw-install-constructor-value",
+      "argv": ["install", "--root", "constructor"],
+      "outcome": {
+        "kind": "invocation",
+        "command": "install",
+        "args": {
+          "allowDirty": false,
+          "quiet": false,
+          "root": "constructor",
+          "skipSync": false
+        }
+      }
+    },
+    {
+      "id": "qw-warpspace-verify-precedence-unknown-before-missing-required",
+      "argv": ["warpspace", "verify", "--bogus"],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.unknown_option",
+        "command": "warpspace.verify",
+        "tokenIndex": 2
+      }
     }
   ]
 }

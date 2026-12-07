@@ -775,6 +775,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "wesley-cli-canon",
+ "wesley-cli-schema",
 ]
 
 [[package]]
@@ -785,6 +786,16 @@ dependencies = [
  "thiserror",
  "wesley-cli-canon",
  "wesley-ir",
+]
+
+[[package]]
+name = "wesley-cli-schema"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "jsonschema",
+ "serde_json",
+ "thiserror",
+ "wesley-cli-canon",
 ]
 
 [[package]]
