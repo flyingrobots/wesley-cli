@@ -1,0 +1,17 @@
+[package]
+name = "wesley-cli-lowering"
+version = "0.1.0-alpha.1"
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0"
+repository.workspace = true
+description = "Semantic lowering from Wesley L1 IR to wesley.cli.canon/v1 (RFC 0001)"
+
+[dependencies]
+serde_json = "1.0"
+thiserror = "1.0"
+wesley-cli-canon = { git = "https://github.com/flyingrobots/wesley.git", rev = "c0e08a85bd9a8f3abc0c41afc037ec14bd241bce" }
+wesley-ir = { git = "https://github.com/flyingrobots/wesley.git", rev = "c0e08a85bd9a8f3abc0c41afc037ec14bd241bce" }
+
+[lints]
+workspace = true
