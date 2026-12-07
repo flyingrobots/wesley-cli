@@ -5,7 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use wesley_cli_canon::{CanonV1, decode_strict_json};
-use wesley_cli_typescript::{TypeScriptBundle, emit_typescript};
+use wesley_cli_typescript::{
+    TypeScriptBundle, TypeScriptEmitOptions, emit_typescript, emit_typescript_with_options,
+};
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -284,4 +286,357 @@ fn emits_result_types_and_schemas_for_qw_and_unicode_literals() {
             || num_bundle.parser_ts.contains("\\u03A9"),
         "Unicode intent must be emitted safely"
     );
+}
+
+#[test]
+fn parley_vous_mode_emits_adapter_and_keeps_base_files_byte_identical() {
+    let canon = load_canon("canon/positive/qw.canon.json");
+    let bundle_default = emit_typescript(&canon).expect("emit default qw typescript");
+    let bundle_parley_a =
+        emit_typescript_with_options(&canon, TypeScriptEmitOptions { parley_vous: true })
+            .expect("emit qw typescript with --parley-vous");
+    let bundle_parley_b =
+        emit_typescript_with_options(&canon, TypeScriptEmitOptions { parley_vous: true })
+            .expect("emit qw typescript with --parley-vous deterministically");
+
+    assert!(
+        bundle_default.parley_ts.is_none(),
+        "default mode must not emit cli.parley.ts"
+    );
+    let parley_ts = bundle_parley_a
+        .parley_ts
+        .as_deref()
+        .expect("--parley-vous mode must emit cli.parley.ts");
+    assert_eq!(
+        bundle_parley_a, bundle_parley_b,
+        "--parley-vous emission must be deterministic"
+    );
+
+    assert_eq!(
+        bundle_default.types_ts, bundle_parley_a.types_ts,
+        "cli.types.ts must remain byte-identical with --parley-vous"
+    );
+    assert_eq!(
+        bundle_default.parser_ts, bundle_parley_a.parser_ts,
+        "cli.parser.ts must remain byte-identical with --parley-vous"
+    );
+    assert_eq!(
+        bundle_default.schemas_ts, bundle_parley_a.schemas_ts,
+        "cli.schemas.ts must remain byte-identical with --parley-vous"
+    );
+
+    assert!(!parley_ts.is_empty(), "cli.parley.ts must not be empty");
+    assert!(
+        !parley_ts.contains("eval(") && !parley_ts.contains("new Function"),
+        "cli.parley.ts must not use dynamic code execution"
+    );
+    assert!(
+        !parley_ts.contains(": any") && !parley_ts.contains("as any"),
+        "cli.parley.ts must not use `any`"
+    );
+    assert!(
+        parley_ts.contains("\"parley-vous/write\"") || parley_ts.contains("'parley-vous/write'"),
+        "cli.parley.ts must import from parley-vous/write"
+    );
+    assert!(
+        parley_ts.contains("./cli.parser.ts")
+            && parley_ts.contains("./cli.schemas.ts")
+            && parley_ts.contains("./cli.types.ts"),
+        "cli.parley.ts must wire cli.parser.ts, cli.schemas.ts, and cli.types.ts"
+    );
+}
+
+#[test]
+fn parley_vous_adapter_integration_witness() {
+    let canon = load_canon("canon/positive/qw.canon.json");
+    let bundle =
+        emit_typescript_with_options(&canon, TypeScriptEmitOptions { parley_vous: true })
+            .expect("emit qw typescript with --parley-vous");
+    let parley_ts = bundle
+        .parley_ts
+        .as_deref()
+        .expect("--parley-vous mode must emit cli.parley.ts");
+
+    let temp_dir =
+        std::env::temp_dir().join(format!("wesley-cli-ts-parley-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&temp_dir);
+    fs::create_dir_all(&temp_dir).expect("create temp dir");
+    write_bundle(&temp_dir, &bundle);
+    fs::write(temp_dir.join("cli.parley.ts"), parley_ts).expect("write cli.parley.ts");
+
+    // Install a faithful local test double of the pinned `parley-vous/write` public API
+    // so both `bun` and `node` can execute the integration witness deterministically.
+    let pkg_dir = temp_dir.join("node_modules/parley-vous");
+    fs::create_dir_all(&pkg_dir).expect("create mock parley-vous dir");
+    fs::write(
+        pkg_dir.join("package.json"),
+        r#"{
+  "name": "parley-vous",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./write": "./write.ts"
+  }
+}
+"#,
+    )
+    .expect("write mock parley-vous package.json");
+    fs::write(
+        pkg_dir.join("write.ts"),
+        r#"export interface Effects {
+  reads: string[];
+  writes: string[];
+  network: boolean;
+  idempotent: boolean;
+}
+export interface SchemaRef {
+  readonly id: string;
+  readonly version: string;
+}
+export interface EmittedType extends SchemaRef {
+  readonly schema?: Record<string, unknown>;
+}
+export interface CommandSpec {
+  readonly intent: string;
+  readonly effects: Effects;
+  readonly secrets?: readonly string[];
+  readonly emits: readonly EmittedType[];
+  readonly errors?: readonly EmittedType[];
+}
+export interface ToolSpec {
+  readonly name: string;
+  readonly version: string;
+  readonly commands: Readonly<Record<string, CommandSpec>>;
+  readonly retention: { readonly count: number };
+}
+export interface Sink {
+  write(line: string): void;
+}
+export interface Run {
+  readonly id: string;
+  readonly command: string;
+}
+export interface MainOptions {
+  cwd?: string;
+  env?: Record<string, string | undefined>;
+  home?: string;
+  stdout?: Sink;
+  stderr?: Sink;
+  resolved?: (args: string[], command: string) => Record<string, unknown> | Promise<Record<string, unknown>>;
+}
+export type Handler = (run: Run, args: string[]) => void | Promise<void>;
+
+export function defineTool(spec: ToolSpec): ToolSpec {
+  if (!spec.name) throw new TypeError("tool name is never empty");
+  if (!spec.version) throw new TypeError("tool version is never empty");
+  if (!Object.keys(spec.commands).length) throw new TypeError("a tool has at least one command");
+  if (!Number.isInteger(spec.retention?.count) || spec.retention.count < 1) {
+    throw new TypeError("retention.count must be a positive integer (spec §5.1)");
+  }
+  for (const [name, c] of Object.entries(spec.commands)) {
+    if (!c.intent) throw new TypeError(`command ${name} needs an intent`);
+    for (const e of c.emits) {
+      if (!e.id || !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(e.version)) {
+        throw new TypeError(`command ${name} emits an invalid type ${e.id}@${e.version}`);
+      }
+    }
+  }
+  return spec;
+}
+
+const OWN_FLAGS = new Set(["--human", "--humanize", "--dry-run", "--schema", "--help", "-h"]);
+
+export async function main(
+  spec: ToolSpec,
+  argv: readonly string[],
+  handler: Handler,
+  opts: MainOptions = {},
+): Promise<number> {
+  const events: string[] = (globalThis as Record<string, unknown>).__parleyTrace as string[] ?? [];
+  events.push(`main:${argv.slice(1).join(" ")}`);
+  const rawArgs = argv.slice(1);
+  const dash = rawArgs.indexOf("--");
+  const own = dash === -1 ? rawArgs : rawArgs.slice(0, dash);
+  const after = dash === -1 ? [] : rawArgs.slice(dash + 1);
+  const discovery = own.includes("--schema") ? "schema" : own.includes("--help") || own.includes("-h") ? "help" : null;
+  const args = own.filter((a) => !OWN_FLAGS.has(a));
+  const names = Object.keys(spec.commands);
+  const named = args.length > 0 && Object.hasOwn(spec.commands, args[0]!);
+  const commandName = named ? args[0]! : names.length === 1 ? names[0]! : undefined;
+  const rest = [...(named ? args.slice(1) : args), ...after];
+
+  if (!commandName && discovery === null) {
+    opts.stderr?.write(JSON.stringify({ event: "startup.failed", code: "startup.unknown_command" }) + "\n");
+    return 3;
+  }
+
+  try {
+    const resolved = discovery
+      ? { discovery, command: commandName }
+      : await (opts.resolved ?? ((a, c) => ({ command: c, args: a })))(rest, commandName!);
+    events.push(`resolved:${JSON.stringify(resolved)}`);
+  } catch (e) {
+    const err = e instanceof Error ? e : new Error(String(e));
+    opts.stderr?.write(
+      JSON.stringify({
+        event: "startup.failed",
+        seq: 0,
+        tool: spec.name,
+        v: spec.version,
+        code: "startup.arguments_invalid",
+        problem: `the arguments could not be interpreted: ${err.message || err.name}`,
+        remedy: "fix the arguments; see the command's --help",
+      }) + "\n",
+    );
+    return 3;
+  }
+
+  if (discovery) {
+    events.push(`discovery:${discovery}`);
+    opts.stdout?.write(JSON.stringify({ event: "command", discovery }) + "\n");
+    return 0;
+  }
+
+  events.push(`handler:${commandName}`);
+  await handler({ id: "01TEST", command: commandName! }, rest);
+  return 0;
+}
+"#,
+    )
+    .expect("write mock parley-vous write.ts");
+
+    let script = r#"import assert from "node:assert/strict";
+import { parleyTool, runParleyCli } from "./cli.parley.ts";
+import { renderUsage } from "./cli.parser.ts";
+
+// 1. Per-command emits associations must match Canon exactly.
+assert.equal(parleyTool.name, "qw");
+assert.equal(parleyTool.version, "1.0.0");
+assert.deepStrictEqual(
+  parleyTool.commands["install"]?.emits.map((e) => `${e.id}@${e.version}`),
+  ["qw.install.result@1.0.0"],
+);
+assert.ok(parleyTool.commands["install"]?.emits[0]?.schema, "install emit must carry JSON Schema");
+assert.deepStrictEqual(
+  parleyTool.commands["warpspace.verify"]?.emits.map((e) => `${e.id}@${e.version}`),
+  ["qw.verify.result@1.0.0"],
+);
+assert.ok(parleyTool.commands["warpspace.verify"]?.emits[0]?.schema, "verify emit must carry JSON Schema");
+
+const makeIO = () => {
+  const stdoutLines: string[] = [];
+  const stderrLines: string[] = [];
+  return {
+    stdoutLines,
+    stderrLines,
+    stdout: { write(line: string) { stdoutLines.push(line); } },
+    stderr: { write(line: string) { stderrLines.push(line); } },
+  };
+};
+
+// 2. Valid multi-segment command invocation: call order & typed invocation.
+{
+  const trace: string[] = [];
+  (globalThis as Record<string, unknown>).__parleyTrace = trace;
+  const io = makeIO();
+  let handled: unknown = null;
+  const status = await runParleyCli(
+    ["warpspace", "verify", "--mode", "FULL", "--root", "/tmp/ws"],
+    (_run, invocation) => {
+      trace.push(`app:${invocation.command}`);
+      handled = invocation;
+    },
+    io,
+  );
+  assert.equal(status, 0);
+  assert.deepStrictEqual(handled, {
+    command: "warpspace.verify",
+    args: { mode: "FULL", root: "/tmp/ws" },
+  });
+  assert.equal(trace.length, 4);
+  assert.ok(trace[0]!.startsWith("main:warpspace.verify"));
+  assert.ok(trace[1]!.startsWith("resolved:"));
+  assert.equal(trace[2], "handler:warpspace.verify");
+  assert.equal(trace[3], "app:warpspace.verify");
+}
+
+// 3. Help short-circuit (root, branch, leaf) without running command handler.
+for (const [argv, expectedNode] of [
+  [["--help"], undefined],
+  [["warpspace", "--help"], "warpspace"],
+  [["install", "-h"], "install"],
+] as const) {
+  const trace: string[] = [];
+  (globalThis as Record<string, unknown>).__parleyTrace = trace;
+  const io = makeIO();
+  let handlerCalled = false;
+  const status = await runParleyCli(
+    [...argv],
+    () => { handlerCalled = true; },
+    io,
+  );
+  assert.equal(status, 0);
+  assert.equal(handlerCalled, false, `help ${argv.join(" ")} must not run command handler`);
+  assert.equal(trace.length, 0, "help short-circuit must not start a command run");
+  assert.equal(io.stdoutLines.join(""), renderUsage(expectedNode));
+}
+
+// 4. Version short-circuit without running command handler.
+{
+  const trace: string[] = [];
+  (globalThis as Record<string, unknown>).__parleyTrace = trace;
+  const io = makeIO();
+  let handlerCalled = false;
+  const status = await runParleyCli(
+    ["--version"],
+    () => { handlerCalled = true; },
+    io,
+  );
+  assert.equal(status, 0);
+  assert.equal(handlerCalled, false, "--version must not run command handler");
+  assert.equal(trace.length, 0);
+  assert.equal(io.stdoutLines.join(""), "1.0.0\n");
+}
+
+// 5. Invalid argv must emit startup.arguments_invalid and exit 3 without running handler.
+for (const badArgv of [
+  ["unknown-cmd"],
+  ["install", "--unknown-flag"],
+]) {
+  const trace: string[] = [];
+  (globalThis as Record<string, unknown>).__parleyTrace = trace;
+  const io = makeIO();
+  let handlerCalled = false;
+  const status = await runParleyCli(
+    badArgv,
+    () => { handlerCalled = true; },
+    io,
+  );
+  assert.equal(status, 3, `invalid argv ${badArgv.join(" ")} must exit 3`);
+  assert.equal(handlerCalled, false, `invalid argv ${badArgv.join(" ")} must not run handler`);
+  assert.equal(io.stderrLines.length, 1);
+  const failed = JSON.parse(io.stderrLines[0]!);
+  assert.equal(failed.event, "startup.failed");
+  assert.equal(failed.code, "startup.arguments_invalid");
+}
+
+// 6. --schema discovery must not run command handler.
+{
+  const trace: string[] = [];
+  (globalThis as Record<string, unknown>).__parleyTrace = trace;
+  const io = makeIO();
+  let handlerCalled = false;
+  const status = await runParleyCli(
+    ["--schema"],
+    () => { handlerCalled = true; },
+    io,
+  );
+  assert.equal(status, 0);
+  assert.equal(handlerCalled, false, "--schema must not run command handler");
+  assert.ok(trace.includes("discovery:schema"));
+}
+"#;
+
+    run_js_harness(&temp_dir, "test_parley.ts", script);
+    let _ = fs::remove_dir_all(&temp_dir);
 }
