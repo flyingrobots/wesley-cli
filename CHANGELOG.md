@@ -6,7 +6,7 @@ All notable changes to `wesley-cli` are documented in this file.
 
 - Added optional `--parley-vous` adapter emitter (`cli.parley.ts`) in `wesley-cli-typescript` binding `ParseResult` and per-command `emits` schemas to `parley-vous/write` while keeping base files byte-identical (RFC 0001 §7.2, `flyingrobots/wesley-cli#6`, `Refs flyingrobots/wesley#1066`).
 - Added `wesley-cli-typescript` crate implementing dependency-free ESM TypeScript base emission (`cli.types.ts`, `cli.parser.ts`, `cli.schemas.ts`) for `wesley.cli.canon/v1` contracts (RFC 0001 §4 & §6, `flyingrobots/wesley-cli#4`, `Refs flyingrobots/wesley#1064`).
-- Added `wesley-cli-lowering` crate implementing L1 IR (`WesleyIR`) to `wesley.cli.canon/v1` semantic lowering (`flyingrobots/wesley-cli#1`, `Refs flyingrobots/wesley#1061`).
 - Added `wesley-cli-schema` crate implementing shared JSON Schema Draft 2020-12 emission for `wesley.cli.canon/v1` contracts (RFC 0001 §6.1, `flyingrobots/wesley-cli#3`).
 - Publish language-neutral `cli/v1` conformance corpus under `corpus/cli-v1/` with Rust validation tests (`flyingrobots/wesley-cli#2`, `Refs flyingrobots/wesley#1062`).
+- Added `wesley-cli-lowering` crate to lower Wesley L1 IR into validated `wesley.cli.canon/v1` artifacts under `cli/v1` (RFC 0001 §2.2, §3).
 - Initialized `flyingrobots/wesley-cli` repository scaffold and Taskalisk issue templates.

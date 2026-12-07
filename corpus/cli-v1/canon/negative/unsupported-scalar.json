@@ -1,0 +1,36 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "bad",
+    "version": "1.0.0",
+    "intent": "Unsupported scalar Float in cli/v1"
+  },
+  "commands": [
+    {
+      "id": "run",
+      "path": ["run"],
+      "argsType": "RunArgs",
+      "intent": "Run with Float flag",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [
+        {
+          "long": "--ratio",
+          "name": "ratio",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Float",
+            "list": false,
+            "required": false
+          }
+        }
+      ],
+      "exclusiveGroups": [],
+      "emits": []
+    }
+  ],
+  "results": [],
+  "types": []
+}

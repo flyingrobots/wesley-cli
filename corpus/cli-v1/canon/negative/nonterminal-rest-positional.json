@@ -1,0 +1,48 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "bad",
+    "version": "1.0.0",
+    "intent": "Nonterminal rest positional"
+  },
+  "commands": [
+    {
+      "id": "run",
+      "path": ["run"],
+      "argsType": "RunArgs",
+      "intent": "Run with rest positional before another positional",
+      "idempotent": true,
+      "network": false,
+      "positionals": [
+        {
+          "index": 0,
+          "rest": true,
+          "name": "items",
+          "type": {
+            "kind": "SCALAR",
+            "name": "String",
+            "list": true,
+            "required": true
+          }
+        },
+        {
+          "index": 1,
+          "rest": false,
+          "name": "tail",
+          "type": {
+            "kind": "SCALAR",
+            "name": "String",
+            "list": false,
+            "required": true
+          }
+        }
+      ],
+      "flags": [],
+      "exclusiveGroups": [],
+      "emits": []
+    }
+  ],
+  "results": [],
+  "types": []
+}
