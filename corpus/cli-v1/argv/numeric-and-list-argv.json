@@ -24,10 +24,8 @@
         "kind": "invocation",
         "command": "calc",
         "args": {
-          "extra": [],
           "max": 2147483647,
           "min": -2147483648,
-          "tags": [],
           "value": 0
         }
       }
