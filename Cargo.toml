@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/wesley-cli",
+    "crates/wesley-cli-schema",
 ]
 resolver = "2"
 
