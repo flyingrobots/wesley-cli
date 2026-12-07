@@ -390,12 +390,15 @@ fn rejects_explicit_null_default_and_invalid_defaults() {
             "directives": { "flag": { "name": "--mode" } }
         }
     ]);
-    bad_enum_default["types"].as_array_mut().unwrap().push(json!({
-        "name": "Mode",
-        "kind": "ENUM",
-        "directives": {},
-        "enumValues": ["FAST", "FULL"]
-    }));
+    bad_enum_default["types"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "name": "Mode",
+            "kind": "ENUM",
+            "directives": {},
+            "enumValues": ["FAST", "FULL"]
+        }));
     assert!(matches!(
         lower_ir(&parse_ir(bad_enum_default)),
         Err(LoweringError::InvalidDefault { .. })
