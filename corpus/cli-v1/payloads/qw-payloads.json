@@ -1,0 +1,205 @@
+{
+  "contract": "canon/positive/qw.canon.json",
+  "contractSha256": "81fcf1aa604d9161234cfe4e9e90e575e4ed69b3c770e7f7234785e75da70c5c",
+  "cases": [
+    {
+      "id": "canon-minimal-valid-payload",
+      "target": "canon",
+      "valid": true,
+      "payload": {
+        "format": "wesley.cli.canon/v1",
+        "profile": "cli/v1",
+        "tool": {
+          "name": "mini",
+          "version": "1.0.0",
+          "intent": "Minimal valid canon"
+        },
+        "commands": [
+          {
+            "id": "run",
+            "path": ["run"],
+            "argsType": "RunArgs",
+            "intent": "Run task",
+            "idempotent": true,
+            "network": false,
+            "positionals": [],
+            "flags": [],
+            "exclusiveGroups": [],
+            "emits": []
+          }
+        ],
+        "results": [],
+        "types": []
+      }
+    },
+    {
+      "id": "canon-hostile-proto-key-payload",
+      "target": "canon",
+      "valid": false,
+      "expectedErrorCategory": "UnknownField",
+      "payload": {
+        "format": "wesley.cli.canon/v1",
+        "profile": "cli/v1",
+        "__proto__": { "admin": true },
+        "constructor": { "prototype": {} },
+        "tool": {
+          "name": "mini",
+          "version": "1.0.0",
+          "intent": "Hostile keys"
+        },
+        "commands": [
+          {
+            "id": "run",
+            "path": ["run"],
+            "argsType": "RunArgs",
+            "intent": "Run task",
+            "idempotent": true,
+            "network": false,
+            "positionals": [],
+            "flags": [],
+            "exclusiveGroups": [],
+            "emits": []
+          }
+        ],
+        "results": [],
+        "types": []
+      }
+    },
+    {
+      "id": "canon-explicit-null-optional-payload",
+      "target": "canon",
+      "valid": false,
+      "expectedErrorCategory": "InvalidJson",
+      "payload": {
+        "format": "wesley.cli.canon/v1",
+        "profile": "cli/v1",
+        "tool": {
+          "name": "mini",
+          "version": "1.0.0",
+          "intent": "Null optional field",
+          "description": null
+        },
+        "commands": [
+          {
+            "id": "run",
+            "path": ["run"],
+            "argsType": "RunArgs",
+            "intent": "Run task",
+            "idempotent": true,
+            "network": false,
+            "positionals": [],
+            "flags": [],
+            "exclusiveGroups": [],
+            "emits": []
+          }
+        ],
+        "results": [],
+        "types": []
+      }
+    },
+    {
+      "id": "install-result-valid-payload",
+      "target": "result:qw.install.result@1.0.0",
+      "valid": true,
+      "payload": {
+        "kind": "qw.install.result",
+        "lockPath": "/workspace/warp.lock",
+        "manifestPath": "/workspace/warp.toml",
+        "ok": true,
+        "root": "/workspace"
+      }
+    },
+    {
+      "id": "install-result-invalid-missing-field",
+      "target": "result:qw.install.result@1.0.0",
+      "valid": false,
+      "payload": {
+        "kind": "qw.install.result",
+        "ok": true
+      }
+    },
+    {
+      "id": "install-args-valid-minimal",
+      "target": "args:install",
+      "valid": true,
+      "payload": {
+        "allowDirty": false,
+        "quiet": false,
+        "skipSync": false
+      }
+    },
+    {
+      "id": "install-args-valid-with-manifest-flag",
+      "target": "args:install",
+      "valid": true,
+      "payload": {
+        "allowDirty": true,
+        "manifestFlag": "warp.toml",
+        "quiet": true,
+        "skipSync": false
+      }
+    },
+    {
+      "id": "install-args-invalid-exclusive-group",
+      "target": "args:install",
+      "valid": false,
+      "payload": {
+        "allowDirty": false,
+        "manifestFlag": "a.toml",
+        "manifestPos": "b.toml",
+        "quiet": false,
+        "skipSync": false
+      }
+    },
+    {
+      "id": "install-args-invalid-unknown-property",
+      "target": "args:install",
+      "valid": false,
+      "payload": {
+        "allowDirty": false,
+        "extra": "nope",
+        "quiet": false,
+        "skipSync": false
+      }
+    },
+    {
+      "id": "verify-args-valid",
+      "target": "args:warpspace.verify",
+      "valid": true,
+      "payload": {
+        "mode": "FULL",
+        "roots": ["a", "b"]
+      }
+    },
+    {
+      "id": "verify-args-invalid-empty-roots",
+      "target": "args:warpspace.verify",
+      "valid": false,
+      "payload": {
+        "mode": "FAST",
+        "roots": []
+      }
+    },
+    {
+      "id": "qw-invocation-valid-verify",
+      "target": "invocation",
+      "valid": true,
+      "payload": {
+        "command": "warpspace.verify",
+        "args": {
+          "mode": "FAST",
+          "roots": ["."]
+        }
+      }
+    },
+    {
+      "id": "qw-invocation-invalid-unknown-command",
+      "target": "invocation",
+      "valid": false,
+      "payload": {
+        "command": "unknown.cmd",
+        "args": {}
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "unexpectedTopLevel": true,
+  "tool": {
+    "name": "bad",
+    "version": "1.0.0",
+    "intent": "Unknown field"
+  },
+  "commands": [
+    {
+      "id": "ping",
+      "path": ["ping"],
+      "argsType": "PingArgs",
+      "intent": "Ping",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [],
+      "exclusiveGroups": [],
+      "emits": []
+    }
+  ],
+  "results": [],
+  "types": []
+}

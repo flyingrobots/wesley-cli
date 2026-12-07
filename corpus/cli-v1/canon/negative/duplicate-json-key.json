@@ -1,0 +1,26 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "bad",
+    "name": "bad-dup",
+    "version": "1.0.0",
+    "intent": "Duplicate JSON key"
+  },
+  "commands": [
+    {
+      "id": "ping",
+      "path": ["ping"],
+      "argsType": "PingArgs",
+      "intent": "Ping",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [],
+      "exclusiveGroups": [],
+      "emits": []
+    }
+  ],
+  "results": [],
+  "types": []
+}

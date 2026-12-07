@@ -1,0 +1,143 @@
+{
+  "corpusVersion": "1.0.0",
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "canonSchema": "schemas/wesley-cli-canon-v1.schema.json",
+  "canonPositive": [
+    {
+      "id": "qw",
+      "path": "canon/positive/qw.canon.json",
+      "expectedSha256": "81fcf1aa604d9161234cfe4e9e90e575e4ed69b3c770e7f7234785e75da70c5c"
+    },
+    {
+      "id": "qw-reordered",
+      "path": "canon/positive/qw-reordered.canon.json",
+      "expectedSha256": "81fcf1aa604d9161234cfe4e9e90e575e4ed69b3c770e7f7234785e75da70c5c"
+    },
+    {
+      "id": "numeric-and-list",
+      "path": "canon/positive/numeric-and-list.canon.json",
+      "expectedSha256": "c5859cd49323a68ad084f1b3c1da1504ef2dfee8d36b5a2dc9c88262c193da41"
+    }
+  ],
+  "canonNegative": [
+    {
+      "id": "unsupported-format",
+      "path": "canon/negative/unsupported-format.json",
+      "expectedErrorCategory": "UnsupportedFormat",
+      "expectSchemaInvalid": true
+    },
+    {
+      "id": "unsupported-profile",
+      "path": "canon/negative/unsupported-profile.json",
+      "expectedErrorCategory": "UnsupportedProfile",
+      "expectSchemaInvalid": true
+    },
+    {
+      "id": "unknown-field",
+      "path": "canon/negative/unknown-field.json",
+      "expectedErrorCategory": "UnknownField",
+      "expectSchemaInvalid": true
+    },
+    {
+      "id": "duplicate-json-key",
+      "path": "canon/negative/duplicate-json-key.json",
+      "expectedErrorCategory": "DuplicateJsonKey",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "explicit-null-optional",
+      "path": "canon/negative/explicit-null-optional.json",
+      "expectedErrorCategory": "InvalidJson",
+      "expectSchemaInvalid": true
+    },
+    {
+      "id": "nonfinite-float",
+      "path": "canon/negative/nonfinite-float.json",
+      "expectedErrorCategory": "InvalidNumber",
+      "expectSchemaInvalid": true
+    },
+    {
+      "id": "unresolved-result",
+      "path": "canon/negative/unresolved-result.json",
+      "expectedErrorCategory": "UnresolvedReference",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "unresolved-type",
+      "path": "canon/negative/unresolved-type.json",
+      "expectedErrorCategory": "UnresolvedReference",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "branch-leaf-collision",
+      "path": "canon/negative/branch-leaf-collision.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "alias-collision",
+      "path": "canon/negative/alias-collision.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "hostile-proto-key",
+      "path": "canon/negative/hostile-proto-key.json",
+      "expectedErrorCategory": "UnknownField",
+      "expectSchemaInvalid": true
+    },
+    {
+      "id": "invalid-string-nul",
+      "path": "canon/negative/invalid-string-nul.json",
+      "expectedErrorCategory": "InvalidString",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "nonterminal-rest-positional",
+      "path": "canon/negative/nonterminal-rest-positional.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "unsupported-scalar",
+      "path": "canon/negative/unsupported-scalar.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "unreferenced-result",
+      "path": "canon/negative/unreferenced-result.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "unreachable-type",
+      "path": "canon/negative/unreachable-type.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "recursive-type",
+      "path": "canon/negative/recursive-type.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    },
+    {
+      "id": "reserved-flag-collision",
+      "path": "canon/negative/reserved-flag-collision.json",
+      "expectedErrorCategory": "InvalidContract",
+      "expectSchemaInvalid": false
+    }
+  ],
+  "argvVectors": [
+    "argv/qw-argv.json",
+    "argv/numeric-and-list-argv.json"
+  ],
+  "usageFacts": [
+    "usage/qw-usage.json"
+  ],
+  "payloadVectors": [
+    "payloads/qw-payloads.json"
+  ]
+}

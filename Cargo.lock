@@ -768,6 +768,15 @@ dependencies = [
 [[package]]
 name = "wesley-cli-family"
 version = "0.1.0-alpha.1"
+dependencies = [
+ "hex",
+ "jsonschema",
+ "serde",
+ "serde_json",
+ "sha2",
+ "wesley-cli-canon",
+ "wesley-cli-schema",
+]
 
 [[package]]
 name = "wesley-cli-lowering"

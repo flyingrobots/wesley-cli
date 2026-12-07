@@ -1,0 +1,40 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "bad",
+    "version": "1.0.0",
+    "intent": "Unreachable type declaration"
+  },
+  "commands": [
+    {
+      "id": "run",
+      "path": ["run"],
+      "argsType": "RunArgs",
+      "intent": "Run",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [],
+      "exclusiveGroups": [],
+      "emits": []
+    }
+  ],
+  "results": [],
+  "types": [
+    {
+      "kind": "OBJECT",
+      "name": "DanglingType",
+      "fields": [
+        {
+          "name": "ok",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Boolean",
+            "nullable": false
+          }
+        }
+      ]
+    }
+  ]
+}

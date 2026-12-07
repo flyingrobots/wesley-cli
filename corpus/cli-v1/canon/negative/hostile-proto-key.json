@@ -1,0 +1,29 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "__proto__": {
+    "polluted": true
+  },
+  "constructor": "hostile",
+  "tool": {
+    "name": "bad",
+    "version": "1.0.0",
+    "intent": "Hostile prototype pollution keys"
+  },
+  "commands": [
+    {
+      "id": "ping",
+      "path": ["ping"],
+      "argsType": "PingArgs",
+      "intent": "Ping",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [],
+      "exclusiveGroups": [],
+      "emits": []
+    }
+  ],
+  "results": [],
+  "types": []
+}
