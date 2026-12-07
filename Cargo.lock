@@ -801,8 +801,11 @@ dependencies = [
 name = "wesley-cli-typescript"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "hex",
  "jsonschema",
+ "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "wesley-cli-canon",
  "wesley-cli-schema",
