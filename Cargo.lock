@@ -235,6 +235,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "indexmap"
+version = "2.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
+dependencies = [
+ "equivalent",
+ "hashbrown",
+ "serde",
+ "serde_core",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -559,6 +571,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash",
+ "indexmap",
  "itoa",
  "memchr",
  "serde",
@@ -756,6 +770,16 @@ name = "wesley-cli-family"
 version = "0.1.0-alpha.1"
 
 [[package]]
+name = "wesley-cli-lowering"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "serde_json",
+ "thiserror",
+ "wesley-cli-canon",
+ "wesley-ir",
+]
+
+[[package]]
 name = "wesley-cli-schema"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -763,6 +787,16 @@ dependencies = [
  "serde_json",
  "thiserror",
  "wesley-cli-canon",
+]
+
+[[package]]
+name = "wesley-ir"
+version = "0.4.0-alpha.2"
+source = "git+https://github.com/flyingrobots/wesley.git?rev=c0e08a85bd9a8f3abc0c41afc037ec14bd241bce#c0e08a85bd9a8f3abc0c41afc037ec14bd241bce"
+dependencies = [
+ "indexmap",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
