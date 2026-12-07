@@ -1,0 +1,11 @@
+[package]
+name = "wesley-cli-family"
+version = "0.1.0-alpha.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "External CLI semantic compiler family over Wesley L1 IR (RFC 0001)"
+
+[lints]
+workspace = true
