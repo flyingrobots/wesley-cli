@@ -343,3 +343,43 @@ fn emitted_typescript_typechecks_under_strict_tsc() {
     );
     let _ = fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn rejects_ts_reserved_and_colliding_type_names() {
+    let mut reserved = load_canon("canon/positive/qw.canon.json");
+    if let Some(wesley_cli_canon::TypeDef::Enum(def)) = reserved
+        .types
+        .iter_mut()
+        .find(|t| matches!(t, wesley_cli_canon::TypeDef::Enum(_)))
+    {
+        def.name = "string".to_owned();
+    }
+    for cmd in &mut reserved.commands {
+        for flag in &mut cmd.flags {
+            if flag.arg_type.kind == wesley_cli_canon::ArgTypeKind::Enum {
+                flag.arg_type.name = "string".to_owned();
+            }
+        }
+    }
+    let err = emit_typescript(&reserved).expect_err("must reject TS reserved keyword `string`");
+    assert!(
+        err.to_string().contains("string"),
+        "unexpected error: {err}"
+    );
+
+    let mut collision = load_canon("canon/positive/qw.canon.json");
+    collision.commands[0].args_type = "CliArgs".to_owned();
+    let err = emit_typescript(&collision).expect_err("must reject built-in export `CliArgs`");
+    assert!(
+        err.to_string().contains("CliArgs"),
+        "unexpected error: {err}"
+    );
+
+    let mut duplicate = load_canon("canon/positive/qw.canon.json");
+    duplicate.commands[0].args_type = "VerifyMode".to_owned();
+    let err = emit_typescript(&duplicate).expect_err("must reject duplicate type `VerifyMode`");
+    assert!(
+        err.to_string().contains("VerifyMode"),
+        "unexpected error: {err}"
+    );
+}

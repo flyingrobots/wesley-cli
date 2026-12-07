@@ -441,13 +441,20 @@ export function parseCli(argv: readonly string[]): ParseResult {
       );
     }
 
-    if (idx > 0 && (tok === "--help" || tok === "-h") && idx + 1 === argv.length) {
-      const action: CliAction = {
-        kind: "help",
-        command: prefix,
-        text: renderUsage(prefix),
-      };
-      return { ok: true, value: action };
+    if (idx > 0 && (tok === "--help" || tok === "-h")) {
+      if (idx + 1 === argv.length) {
+        const action: CliAction = {
+          kind: "help",
+          command: prefix,
+          text: renderUsage(prefix),
+        };
+        return { ok: true, value: action };
+      }
+      return fail(
+        { code: "cli.unexpected_control", commandPrefix: prefix, tokenIndex: idx },
+        `Unexpected control token at index ${idx}.`,
+        prefix,
+      );
     }
 
     const child = branch.children.get(tok);
