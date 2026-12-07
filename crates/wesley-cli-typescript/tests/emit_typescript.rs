@@ -417,8 +417,14 @@ fn parley_vous_mode_emits_adapter_and_keeps_base_files_byte_identical() {
 #[test]
 fn parley_vous_adapter_integration_witness() {
     let canon = load_canon("canon/positive/qw.canon.json");
-    let bundle = emit_typescript_with_options(&canon, TypeScriptEmitOptions { parley_vous: true })
-        .expect("emit qw typescript with --parley-vous");
+    let bundle = emit_typescript_with_options(
+        &canon,
+        TypeScriptEmitOptions {
+            parley_vous: true,
+            ..Default::default()
+        },
+    )
+    .expect("emit qw typescript with --parley-vous");
     let parley_ts = bundle
         .parley_ts
         .as_deref()
