@@ -1,0 +1,83 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "numtool",
+    "version": "0.1.0",
+    "intent": "Exercise Int boundaries, list flags, and Unicode — Ω",
+    "description": "Conformance fixture for numeric limits and repeated options."
+  },
+  "commands": [
+    {
+      "id": "calc",
+      "path": ["calc"],
+      "argsType": "CalcArgs",
+      "intent": "Compute with bounded 32-bit integers",
+      "idempotent": true,
+      "network": false,
+      "positionals": [
+        {
+          "index": 0,
+          "rest": false,
+          "name": "value",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Int",
+            "list": false,
+            "required": true
+          }
+        },
+        {
+          "index": 1,
+          "rest": true,
+          "name": "extra",
+          "type": {
+            "kind": "SCALAR",
+            "name": "String",
+            "list": true,
+            "required": false
+          }
+        }
+      ],
+      "flags": [
+        {
+          "long": "--max",
+          "name": "max",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Int",
+            "list": false,
+            "required": true
+          },
+          "default": 2147483647
+        },
+        {
+          "long": "--min",
+          "name": "min",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Int",
+            "list": false,
+            "required": true
+          },
+          "default": -2147483648
+        },
+        {
+          "long": "--tag",
+          "short": "-t",
+          "name": "tags",
+          "type": {
+            "kind": "SCALAR",
+            "name": "String",
+            "list": true,
+            "required": false
+          }
+        }
+      ],
+      "exclusiveGroups": [],
+      "emits": []
+    }
+  ],
+  "results": [],
+  "types": []
+}

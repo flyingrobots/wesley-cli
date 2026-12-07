@@ -1,0 +1,114 @@
+{
+  "types": [
+    {
+      "values": [{ "name": "FULL" }, { "name": "FAST" }],
+      "name": "VerifyMode",
+      "kind": "ENUM"
+    },
+    {
+      "fields": [
+        { "type": { "nullable": false, "name": "String", "kind": "SCALAR" }, "name": "root" },
+        { "type": { "nullable": false, "name": "Boolean", "kind": "SCALAR" }, "name": "ok" },
+        { "type": { "nullable": false, "name": "String", "kind": "SCALAR" }, "name": "manifestPath" },
+        { "type": { "nullable": false, "name": "String", "kind": "SCALAR" }, "name": "lockPath" },
+        { "type": { "nullable": false, "name": "String", "kind": "SCALAR" }, "name": "kind" }
+      ],
+      "name": "InstallResult",
+      "kind": "OBJECT"
+    }
+  ],
+  "results": [
+    { "rootType": "InstallResult", "version": "1.0.0", "id": "qw.install.result" }
+  ],
+  "commands": [
+    {
+      "emits": [],
+      "exclusiveGroups": [],
+      "flags": [
+        {
+          "default": "FAST",
+          "type": { "required": true, "list": false, "name": "VerifyMode", "kind": "ENUM" },
+          "name": "mode",
+          "long": "--mode"
+        }
+      ],
+      "positionals": [
+        {
+          "type": { "required": true, "list": true, "name": "String", "kind": "SCALAR" },
+          "name": "roots",
+          "rest": true,
+          "index": 0
+        }
+      ],
+      "network": false,
+      "idempotent": true,
+      "intent": "Verify a local WARPSpace",
+      "argsType": "VerifyArgs",
+      "path": ["warpspace", "verify"],
+      "id": "warpspace.verify"
+    },
+    {
+      "emits": [{ "version": "1.0.0", "id": "qw.install.result" }],
+      "exclusiveGroups": [{ "members": ["manifestPos", "manifestFlag"], "group": "manifestSource" }],
+      "flags": [
+        {
+          "default": false,
+          "type": { "required": true, "list": false, "name": "Boolean", "kind": "SCALAR" },
+          "name": "skipSync",
+          "long": "--skip-sync"
+        },
+        {
+          "type": { "required": false, "list": false, "name": "String", "kind": "SCALAR" },
+          "name": "root",
+          "long": "--root"
+        },
+        {
+          "default": false,
+          "type": { "required": true, "list": false, "name": "Boolean", "kind": "SCALAR" },
+          "name": "quiet",
+          "short": "-q",
+          "long": "--quiet"
+        },
+        {
+          "type": { "required": false, "list": false, "name": "String", "kind": "SCALAR" },
+          "name": "manifestFlag",
+          "long": "--manifest"
+        },
+        {
+          "type": { "required": false, "list": false, "name": "String", "kind": "SCALAR" },
+          "name": "lock",
+          "long": "--lock"
+        },
+        {
+          "default": false,
+          "type": { "required": true, "list": false, "name": "Boolean", "kind": "SCALAR" },
+          "name": "allowDirty",
+          "long": "--allow-dirty"
+        }
+      ],
+      "positionals": [
+        {
+          "type": { "required": false, "list": false, "name": "String", "kind": "SCALAR" },
+          "name": "manifestPos",
+          "rest": false,
+          "index": 0
+        }
+      ],
+      "network": true,
+      "idempotent": false,
+      "description": "Install a WARPSpace.",
+      "intent": "Lock, sync, project runtime, and verify a WARPSpace",
+      "argsType": "InstallArgs",
+      "path": ["install"],
+      "id": "install"
+    }
+  ],
+  "tool": {
+    "description": "CLI contract, not a GraphQL execution service.",
+    "intent": "Manage WARPSpace",
+    "version": "1.0.0",
+    "name": "qw"
+  },
+  "profile": "cli/v1",
+  "format": "wesley.cli.canon/v1"
+}

@@ -1,0 +1,117 @@
+{
+  "contract": "canon/positive/qw.canon.json",
+  "contractSha256": "81fcf1aa604d9161234cfe4e9e90e575e4ed69b3c770e7f7234785e75da70c5c",
+  "nodes": [
+    {
+      "id": "",
+      "kind": "root",
+      "path": [],
+      "intent": "Manage WARPSpace",
+      "description": "CLI contract, not a GraphQL execution service.",
+      "subcommands": ["install", "warpspace"]
+    },
+    {
+      "id": "warpspace",
+      "kind": "branch",
+      "path": ["warpspace"],
+      "intent": "Manage WARPSpace",
+      "subcommands": ["verify"]
+    },
+    {
+      "id": "install",
+      "kind": "leaf",
+      "path": ["install"],
+      "intent": "Lock, sync, project runtime, and verify a WARPSpace",
+      "description": "Install a WARPSpace.",
+      "positionals": [
+        {
+          "name": "manifestPos",
+          "index": 0,
+          "rest": false,
+          "required": false,
+          "type": "String"
+        }
+      ],
+      "flags": [
+        {
+          "long": "--allow-dirty",
+          "name": "allowDirty",
+          "required": true,
+          "list": false,
+          "type": "Boolean",
+          "default": false
+        },
+        {
+          "long": "--lock",
+          "name": "lock",
+          "required": false,
+          "list": false,
+          "type": "String"
+        },
+        {
+          "long": "--manifest",
+          "name": "manifestFlag",
+          "required": false,
+          "list": false,
+          "type": "String"
+        },
+        {
+          "long": "--quiet",
+          "short": "-q",
+          "name": "quiet",
+          "required": true,
+          "list": false,
+          "type": "Boolean",
+          "default": false
+        },
+        {
+          "long": "--root",
+          "name": "root",
+          "required": false,
+          "list": false,
+          "type": "String"
+        },
+        {
+          "long": "--skip-sync",
+          "name": "skipSync",
+          "required": true,
+          "list": false,
+          "type": "Boolean",
+          "default": false
+        }
+      ],
+      "exclusiveGroups": [
+        {
+          "group": "manifestSource",
+          "members": ["manifestFlag", "manifestPos"]
+        }
+      ]
+    },
+    {
+      "id": "warpspace.verify",
+      "kind": "leaf",
+      "path": ["warpspace", "verify"],
+      "intent": "Verify a local WARPSpace",
+      "positionals": [
+        {
+          "name": "roots",
+          "index": 0,
+          "rest": true,
+          "required": true,
+          "type": "String"
+        }
+      ],
+      "flags": [
+        {
+          "long": "--mode",
+          "name": "mode",
+          "required": true,
+          "list": false,
+          "type": "VerifyMode",
+          "default": "FAST"
+        }
+      ],
+      "exclusiveGroups": []
+    }
+  ]
+}

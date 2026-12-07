@@ -1,0 +1,37 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "bad",
+    "version": "1.0.0",
+    "intent": "Branch and leaf command path collision"
+  },
+  "commands": [
+    {
+      "id": "space",
+      "path": ["space"],
+      "argsType": "SpaceArgs",
+      "intent": "Leaf at space",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [],
+      "exclusiveGroups": [],
+      "emits": []
+    },
+    {
+      "id": "space.verify",
+      "path": ["space", "verify"],
+      "argsType": "SpaceVerifyArgs",
+      "intent": "Nested leaf under space",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [],
+      "exclusiveGroups": [],
+      "emits": []
+    }
+  ],
+  "results": [],
+  "types": []
+}
