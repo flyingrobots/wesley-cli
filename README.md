@@ -1,5 +1,8 @@
 # Wesley CLI
 
+> [!IMPORTANT]
+> The `wesley-cli` crate is this project: a Wesley extension that compiles CLI parsers for several languages. It is not the Wesley compiler. The compiler, which installs the `wesley` executable, is the [`wesley-bin`](https://github.com/flyingrobots/wesley/tree/main/crates/wesley-bin) crate. Versions of `wesley-cli` up to `0.4.0-alpha.2` on crates.io are old releases of that compiler.
+
 Language-neutral CLI semantic compiler, conformance corpus, and native target emitters over [Wesley](https://github.com/flyingrobots/wesley) L1 IR.
 
 Implements [RFC 0001 — Wesley CLI Canon](https://github.com/flyingrobots/wesley/blob/main/docs/rfc/0001-wesley-cli.md) and [ADR 0001](https://github.com/flyingrobots/wesley/blob/main/docs/adr/ADR-0001-adopt-wesley-cli-canon.md).
