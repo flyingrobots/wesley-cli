@@ -4,6 +4,7 @@ All notable changes to `wesley-cli` are documented in this file.
 
 ## Unreleased
 
+- Reworded the `wesley-cli` package description and crate documentation to say what the crate exports, the `wesley.cli.canon/v1` format identifier and the `cli/v1` profile identifier; both had called it a "semantic compiler family" (`flyingrobots/wesley-cli#21`).
 - Renamed the workspace package `wesley-cli-family` to `wesley-cli`, and added a README note that `wesley-cli` is this extension while the Wesley compiler is `wesley-bin`; `wesley-cli` versions up to `0.4.0-alpha.2` on crates.io are old compiler releases (`flyingrobots/wesley-cli#18`).
 - Corrected the README: TypeScript is the only target so far, the crate-name note names the implementation crates, and the package list now includes `wesley-cli-lowering` and no longer credits `wesley-cli` with lowering (`flyingrobots/wesley-cli#18`).
 - Added deterministic provenance manifest emission (`cli.provenance.json`, `wesley.cli.typescript.provenance/v1`) and fail-closed atomic directory staging (`emit_to_dir`, `write_typescript_bundle_atomic`) in `wesley-cli-typescript` across all four generation modes (RFC 0001 §8.2, Gate G5, `flyingrobots/wesley-cli#7`, `Refs flyingrobots/wesley#1067`).
