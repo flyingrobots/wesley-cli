@@ -43,7 +43,6 @@ jobs:
           esac
           rustup toolchain install "$toolchain" --profile minimal --no-self-update
           echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
-          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
       - name: Fail unless the declared toolchain is the one in use
         env:
           DECLARED: ${{ steps.declared.outputs.toolchain }}
