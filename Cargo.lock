@@ -754,19 +754,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "wesley-cli-canon"
-version = "0.4.0-alpha.2"
-source = "git+https://github.com/flyingrobots/wesley.git?rev=80534e29193acc765af2956c33a61d0bdbc12d94#80534e29193acc765af2956c33a61d0bdbc12d94"
-dependencies = [
- "hex",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
-]
-
-[[package]]
-name = "wesley-cli-family"
+name = "wesley-cli"
 version = "0.1.0-alpha.1"
 dependencies = [
  "hex",
@@ -776,6 +764,18 @@ dependencies = [
  "sha2",
  "wesley-cli-canon",
  "wesley-cli-schema",
+]
+
+[[package]]
+name = "wesley-cli-canon"
+version = "0.4.0-alpha.2"
+source = "git+https://github.com/flyingrobots/wesley.git?rev=80534e29193acc765af2956c33a61d0bdbc12d94#80534e29193acc765af2956c33a61d0bdbc12d94"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
 ]
 
 [[package]]
