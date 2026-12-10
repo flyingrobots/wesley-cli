@@ -10,9 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.88.0
-        with:
-          components: rustfmt, clippy
+      # rust-toolchain.toml chooses this job's toolchain and components.
+      - name: Install the pinned toolchain
+        run: |
+          rustup toolchain install --no-self-update
+          rustup show active-toolchain
+          cargo --version
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:
@@ -22,3 +25,40 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+
+  msrv:
+    name: Minimum supported Rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # RUSTUP_TOOLCHAIN outranks rust-toolchain.toml, so every later step of
+      # this job runs on the version the workspace manifest declares.
+      - name: Install the declared minimum toolchain
+        id: declared
+        run: |
+          msrv=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["rust-version"])')
+          case "$msrv" in
+            *.*.*) toolchain="$msrv" ;;
+            *) toolchain="${msrv}.0" ;;
+          esac
+          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+      - name: Fail unless the declared toolchain is the one in use
+        env:
+          DECLARED: ${{ steps.declared.outputs.toolchain }}
+        run: |
+          rustup show active-toolchain
+          cargo --version
+          rustc --version
+          test -n "$DECLARED"
+          test "$(rustc --version | cut -d' ' -f2)" = "$DECLARED"
+          test "$(cargo --version | cut -d' ' -f2)" = "$DECLARED"
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: bun install --frozen-lockfile
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-targets --locked
+      - run: cargo test --workspace --locked
