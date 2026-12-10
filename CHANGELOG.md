@@ -4,6 +4,7 @@ All notable changes to `wesley-cli` are documented in this file.
 
 ## Unreleased
 
+- CI now builds and tests the workspace on the Rust version the manifests declare (`rust-version`, 1.88) in a "Minimum supported Rust" job; the main job no longer installs a 1.88.0 toolchain that `rust-toolchain.toml` overrode, so the declared minimum had never been tested (`flyingrobots/wesley-cli#23`).
 - Reworded the `wesley-cli` package description and crate documentation to say what the crate exports, the `wesley.cli.canon/v1` format identifier and the `cli/v1` profile identifier; both had called it a "semantic compiler family" (`flyingrobots/wesley-cli#21`).
 - Renamed the workspace package `wesley-cli-family` to `wesley-cli`, and added a README note that `wesley-cli` is this extension while the Wesley compiler is `wesley-bin`; `wesley-cli` versions up to `0.4.0-alpha.2` on crates.io are old compiler releases (`flyingrobots/wesley-cli#18`).
 - Corrected the README: TypeScript is the only target so far, the crate-name note names the implementation crates, and the package list now includes `wesley-cli-lowering` and no longer credits `wesley-cli` with lowering (`flyingrobots/wesley-cli#18`).
