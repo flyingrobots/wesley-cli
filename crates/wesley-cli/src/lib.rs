@@ -1,4 +1,5 @@
-//! External CLI semantic compiler family over Wesley L1 IR (RFC 0001).
+//! The `wesley.cli.canon/v1` format identifier and the `cli/v1` profile
+//! identifier of the Wesley CLI extension (RFC 0001).
 
 /// Supported canonical CLI IR format identifier.
 pub const CANON_FORMAT_V1: &str = "wesley.cli.canon/v1";

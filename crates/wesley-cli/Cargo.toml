@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "External CLI semantic compiler family over Wesley L1 IR (RFC 0001)"
+description = "The wesley.cli.canon/v1 format identifier and the cli/v1 profile identifier of the Wesley CLI extension (RFC 0001)"
 
 [dev-dependencies]
 hex = "0.4"
