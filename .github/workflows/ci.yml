@@ -13,7 +13,7 @@ jobs:
       # rust-toolchain.toml chooses this job's toolchain and components.
       - name: Install the pinned toolchain
         run: |
-          rustup toolchain install
+          rustup toolchain install --no-self-update
           rustup show active-toolchain
           cargo --version
       - uses: oven-sh/setup-bun@v2
@@ -34,14 +34,26 @@ jobs:
       # RUSTUP_TOOLCHAIN outranks rust-toolchain.toml, so every later step of
       # this job runs on the version the workspace manifest declares.
       - name: Install the declared minimum toolchain
+        id: declared
         run: |
           msrv=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["rust-version"])')
-          rustup toolchain install "${msrv}.0" --profile minimal
-          echo "RUSTUP_TOOLCHAIN=${msrv}.0" >> "$GITHUB_ENV"
-      - name: Show the toolchain in use
+          case "$msrv" in
+            *.*.*) toolchain="$msrv" ;;
+            *) toolchain="${msrv}.0" ;;
+          esac
+          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+      - name: Fail unless the declared toolchain is the one in use
+        env:
+          DECLARED: ${{ steps.declared.outputs.toolchain }}
         run: |
           rustup show active-toolchain
           cargo --version
+          rustc --version
+          test -n "$DECLARED"
+          test "$(rustc --version | cut -d' ' -f2)" = "$DECLARED"
+          test "$(cargo --version | cut -d' ' -f2)" = "$DECLARED"
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:
