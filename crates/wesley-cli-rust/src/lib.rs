@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::print_stdout, clippy::print_stderr)]
 
+mod types_emit;
+
 use thiserror::Error;
 use wesley_cli_canon::{CanonV1, CommandSpec, FlagDefault, fingerprint_v1};
 
@@ -31,6 +33,14 @@ pub enum Error {
     /// The declaration requires behavior outside this emitter's subset.
     #[error("unsupported Rust command shape in {0} ({1})")]
     Unsupported(String, &'static str),
+    /// A contract identifier cannot be mapped injectively to a valid Rust identifier.
+    #[error("invalid Rust identifier {name:?} ({reason})")]
+    InvalidIdentifier {
+        /// The offending identifier from the contract.
+        name: String,
+        /// Why the identifier cannot be emitted safely.
+        reason: &'static str,
+    },
 }
 
 /// Lower SDL once, then render a complete Rust module in memory.
@@ -47,6 +57,15 @@ pub enum Error {
 pub fn generate(sdl: &str, target: Target) -> Result<String, Error> {
     let ir = wesley_core::lower_schema_sdl(sdl)?;
     emit(&wesley_cli_lowering::lower_ir(&ir)?, target)
+}
+
+/// Render dependency-free Rust argument, action, and diagnostic types from a canonical model.
+///
+/// # Errors
+/// Rejects invalid canon or identifiers that cannot be mapped injectively to Rust.
+pub fn emit_domain_types(canon: &CanonV1) -> Result<String, Error> {
+    let canon = wesley_cli_canon::validate_canon(canon)?;
+    types_emit::emit_domain_types(&canon)
 }
 
 /// Render a validated command table from an existing canonical model.
