@@ -246,20 +246,7 @@ fn emit_cli_args_enum(out: &mut String, commands: &[CommandSpec]) -> Result<(), 
 }
 
 fn rust_arg_type(arg_type: &ArgType) -> Result<String, Error> {
-    let scalar = match arg_type.kind {
-        ArgTypeKind::Scalar => match arg_type.name.as_str() {
-            "String" => "::std::string::String".to_owned(),
-            "Int" => "i32".to_owned(),
-            "Boolean" => "bool".to_owned(),
-            _ => {
-                return Err(Error::InvalidIdentifier {
-                    name: arg_type.name.clone(),
-                    reason: "unsupported scalar type in cli/v1",
-                });
-            }
-        },
-        ArgTypeKind::Enum => arg_type.name.clone(),
-    };
+    let scalar = rust_scalar_type(arg_type)?;
 
     let inner = if arg_type.list {
         format!("::std::vec::Vec<{scalar}>")
@@ -274,7 +261,22 @@ fn rust_arg_type(arg_type: &ArgType) -> Result<String, Error> {
     }
 }
 
-fn command_id_to_variant(id: &str) -> Result<String, Error> {
+pub(crate) fn rust_scalar_type(arg_type: &ArgType) -> Result<String, Error> {
+    match arg_type.kind {
+        ArgTypeKind::Scalar => match arg_type.name.as_str() {
+            "String" => Ok("::std::string::String".to_owned()),
+            "Int" => Ok("i32".to_owned()),
+            "Boolean" => Ok("bool".to_owned()),
+            _ => Err(Error::InvalidIdentifier {
+                name: arg_type.name.clone(),
+                reason: "unsupported scalar type in cli/v1",
+            }),
+        },
+        ArgTypeKind::Enum => Ok(arg_type.name.clone()),
+    }
+}
+
+pub(crate) fn command_id_to_variant(id: &str) -> Result<String, Error> {
     let mut out = String::new();
     for segment in id.split(['.', '-']) {
         if segment.is_empty() {
@@ -288,7 +290,7 @@ fn command_id_to_variant(id: &str) -> Result<String, Error> {
     validate_variant_ident(id, out)
 }
 
-fn to_pascal_ident(raw: &str) -> Result<String, Error> {
+pub(crate) fn to_pascal_ident(raw: &str) -> Result<String, Error> {
     let mut out = String::new();
     for part in raw.split(['_', '-']) {
         if part.is_empty() {
@@ -326,7 +328,7 @@ fn validate_variant_ident(raw: &str, candidate: String) -> Result<String, Error>
     Ok(candidate)
 }
 
-fn to_field_ident(raw: &str) -> Result<String, Error> {
+pub(crate) fn to_field_ident(raw: &str) -> Result<String, Error> {
     let snake = camel_to_snake(raw);
     if snake.is_empty() || !is_valid_rust_ident(&snake) {
         return Err(Error::InvalidIdentifier {
