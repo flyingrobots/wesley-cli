@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/wesley-cli",
+    "crates/wesley-cli-bin",
     "crates/wesley-cli-lowering",
     "crates/wesley-cli-rust",
     "crates/wesley-cli-schema",

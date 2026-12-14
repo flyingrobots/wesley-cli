@@ -1,0 +1,30 @@
+[package]
+name = "wesley-cli-bin"
+version = "0.1.0-alpha.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Unified wesley-cli executable for multi-target generation and offline drift checking (RFC 0001)"
+
+[[bin]]
+name = "wesley-cli"
+path = "src/main.rs"
+
+[dependencies]
+hex = "0.4"
+serde_json = "1.0"
+sha2 = "0.11"
+thiserror = "1.0"
+wesley-cli-canon = { git = "https://github.com/flyingrobots/wesley.git", rev = "80534e29193acc765af2956c33a61d0bdbc12d94" }
+wesley-cli-lowering = { path = "../wesley-cli-lowering" }
+wesley-cli-rust = { path = "../wesley-cli-rust" }
+wesley-cli-typescript = { path = "../wesley-cli-typescript" }
+wesley-core = { git = "https://github.com/flyingrobots/wesley.git", rev = "80534e29193acc765af2956c33a61d0bdbc12d94", default-features = false }
+
+[dev-dependencies]
+jsonschema = { version = "0.64", default-features = false }
+tempfile = "3"
+
+[lints]
+workspace = true

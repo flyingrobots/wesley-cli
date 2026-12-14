@@ -12,7 +12,7 @@ use parley_emit::emit_parley_ts;
 use parser_emit::emit_parser_ts;
 pub use provenance::{
     PROVENANCE_MANIFEST_FILENAME, PROVENANCE_MANIFEST_VERSION, ProvenanceEmitter,
-    ProvenanceManifest, ProvenanceMetadata, ProvenanceModes, ProvenanceOutputEntry,
+    ProvenanceManifest, ProvenanceMetadata, ProvenanceModes, ProvenanceOutputEntry, check_dir,
     emit_provenance_manifest, emit_provenance_manifest_json, emit_to_dir,
     write_typescript_bundle_atomic,
 };
