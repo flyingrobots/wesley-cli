@@ -22,13 +22,7 @@ fn standalone_module_compiles_and_resolves_only_declared_invocations() {
     );
     let input = dir.path().join("tool.graphql");
     fs::write(&input, &sdl).unwrap();
-    let output = Command::new(GENERATOR).arg(&input).output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let source = String::from_utf8(output.stdout).unwrap();
+    let source = compare_outputs(&input, &[]);
     assert!(!source.contains("parley_vous"));
     fs::write(dir.path().join("generated.rs"), source).unwrap();
     let ir = wesley_core::lower_schema_sdl(&sdl).unwrap();
@@ -76,23 +70,47 @@ fn main() {
 fn native_generation_is_repeatable_across_stdout_and_files() {
     let dir = tempdir().unwrap();
     let input = dir.path().join("input.graphql");
-    let file = dir.path().join("tool.rs");
     fs::write(&input, SDL).unwrap();
-    let mut cmd = Command::new(GENERATOR);
-    cmd.arg("--parley-vous").arg(&input);
-    let stdout = cmd.output().unwrap();
-    assert!(
-        stdout.status.success(),
-        "{}",
-        String::from_utf8_lossy(&stdout.stderr)
-    );
-    let generated = String::from_utf8(stdout.stdout).unwrap();
+    let generated = compare_outputs(&input, &["--parley-vous"]);
     assert!(generated.contains("parley_vous::bridge"));
     assert!(generated.contains("ToolDeclaration"));
     assert!(generated.contains("sample.check"));
+}
+
+fn compare_outputs(input: &std::path::Path, options: &[&str]) -> String {
+    let file = input.with_extension("rs");
+    let mut cmd = Command::new(GENERATOR);
+    cmd.args(options).arg(input);
+    let output = cmd.output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let line = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(line.lines().count(), 1, "expected one source event");
+    assert!(line.ends_with('\n'));
+    validate(&line);
+    let event: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(event["event"], "source");
+    let source = event["source"].as_str().unwrap();
     let written = cmd.arg("-o").arg(&file).output().unwrap();
     assert!(written.status.success() && written.stdout.is_empty());
-    assert_eq!(fs::read_to_string(file).unwrap(), generated);
+    assert_eq!(fs::read(file).unwrap(), source.as_bytes());
+    assert_raw(input, options, "--human", source);
+    assert_raw(input, options, "--humanize", source);
+    source.to_owned()
+}
+
+fn assert_raw(input: &std::path::Path, options: &[&str], flag: &str, source: &str) {
+    let raw = Command::new(GENERATOR)
+        .args(options)
+        .arg(input)
+        .arg(flag)
+        .output()
+        .unwrap();
+    assert!(raw.status.success() && raw.stderr.is_empty());
+    assert_eq!(raw.stdout, source.as_bytes());
 }
 
 fn refuses(input: &str, message: &str) {
@@ -136,6 +154,7 @@ fn help_describes_the_native_option_and_declares_its_schema() {
     let mut lines = help.lines();
     let usage = lines.next().unwrap();
     assert!(usage.contains("--parley-vous"));
+    assert!(usage.contains("source") && usage.contains("JSON"));
     validate(usage);
     validate(lines.next().unwrap());
     assert!(lines.next().is_none());
