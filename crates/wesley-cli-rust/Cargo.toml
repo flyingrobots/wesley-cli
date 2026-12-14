@@ -13,6 +13,7 @@ tempfile = "3"
 thiserror = "1"
 wesley-cli-canon = { git = "https://github.com/flyingrobots/wesley.git", rev = "80534e29193acc765af2956c33a61d0bdbc12d94" }
 wesley-cli-lowering = { path = "../wesley-cli-lowering" }
+wesley-cli-schema = { path = "../wesley-cli-schema" }
 wesley-core = { git = "https://github.com/flyingrobots/wesley.git", rev = "80534e29193acc765af2956c33a61d0bdbc12d94", default-features = false }
 
 [dev-dependencies]

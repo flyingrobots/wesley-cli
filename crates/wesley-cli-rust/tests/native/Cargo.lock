@@ -551,7 +551,17 @@ dependencies = [
  "thiserror 1.0.69",
  "wesley-cli-canon",
  "wesley-cli-lowering",
+ "wesley-cli-schema",
  "wesley-core",
+]
+
+[[package]]
+name = "wesley-cli-schema"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "serde_json",
+ "thiserror 1.0.69",
+ "wesley-cli-canon",
 ]
 
 [[package]]
