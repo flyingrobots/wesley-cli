@@ -17,6 +17,7 @@ Implements [RFC 0001 — Wesley CLI Canon](https://github.com/flyingrobots/wesle
 - `wesley-cli-schema`: Shared JSON Schema Draft 2020-12 emitter from `wesley.cli.canon/v1`.
 - `wesley-cli-typescript`: Dependency-free ESM TypeScript emitter with optional `--zod` and `--parley-vous` modes, and provenance manifest emission.
 - `corpus/cli-v1/`: Language-neutral `cli/v1` conformance vectors.
+- [`examples/gh-wait/`](examples/gh-wait/gh-wait.graphql): End-to-end `gh-wait` acceptance fixture generating side-by-side Rust ([`examples/gh-wait/rust/`](examples/gh-wait/rust/cli.rs)) and TypeScript ([`examples/gh-wait/typescript/`](examples/gh-wait/typescript/cli.parser.ts)) outputs from one Wesley SDL with shared provenance, verified by `crates/wesley-cli/tests/gh_wait_examples.rs` and `crates/wesley-cli-rust/tests/native/tests/gh_wait_acceptance.rs`.
 
 ## Generate Rust bindings
 

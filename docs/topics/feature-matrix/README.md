@@ -7,13 +7,13 @@ audience: Wesley CLI maintainers and target emitter authors
 visibility: public
 authors: [James Ross, Gemini 4 Neon]
 created: 2026-12-14T09:10:00-08:00
-updated: 2026-12-14T18:30:00-08:00
-related: [../../README.md, ../README.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#38, flyingrobots/wesley-cli#39, flyingrobots/wesley-cli#42, flyingrobots/wesley-cli#43, flyingrobots/wesley-cli#44, flyingrobots/wesley-cli#56]
+updated: 2026-12-14T19:00:00-08:00
+related: [../../README.md, ../README.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#38, flyingrobots/wesley-cli#39, flyingrobots/wesley-cli#42, flyingrobots/wesley-cli#43, flyingrobots/wesley-cli#44, flyingrobots/wesley-cli#45, flyingrobots/wesley-cli#56]
 ---
 
 # Wesley CLI feature matrix
 
-This living reference records the verified capability status of every layer in the Wesley CLI compiler pipeline on `main` (verified at baseline commit `6a5b252` plus `flyingrobots/wesley-cli#39`, `flyingrobots/wesley-cli#42`, and `flyingrobots/wesley-cli#44`). Every status claim cites the source files and tests that witness it; a capability is marked **Implemented** only when automated tests exercise the real behavior.
+This living reference records the verified capability status of every layer in the Wesley CLI compiler pipeline on `main` (verified at baseline commit `6a5b252` plus `flyingrobots/wesley-cli#39`, `flyingrobots/wesley-cli#42`, `flyingrobots/wesley-cli#44`, and `flyingrobots/wesley-cli#45`). Every status claim cites the source files and tests that witness it; a capability is marked **Implemented** only when automated tests exercise the real behavior.
 
 ## Status legend
 
@@ -54,7 +54,7 @@ Table 2 compares the shared compiler layers alongside a dedicated column for eve
 | Schema integration and payload/envelope separation | Implemented (`ResultRef`, `ResultSpec`) | Implemented (`@cliResult`) | Implemented (payload-only Draft 2020-12; `results.rs`) | Implemented (`cli.schemas.ts`; optional `cli.zod.ts` verified vs `zod@4.6.7` in `tests/emit_zod.rs`) | Implemented (`INVOCATION_SCHEMA_JSON`, `COMMAND_ARG_SCHEMAS`, `RESULT_SCHEMAS`; `schemas_emit.rs`, `tests/schemas_emit.rs`, `tests/generator.rs`) | Passes `resultSchemas` to `parleyTool` | Implemented (`parley_vous_result_schema` wire envelope + `_schema.const` check; `native.rs.in`, `tests/native`) | Implemented (`qw-payloads.json` and Draft 2020-12 meta-validation) |
 | Command effect metadata (`network`, `idempotent`) | Implemented (`CommandSpec`) | Implemented (`directives.rs`) | N/A | Emitted in `parleyTool` (`parley_emit.rs`) | Implemented (`network` and `idempotent` on `Command`; `lib.rs`, `tests/generator.rs`) | Emits `network` and `idempotent`; hardcodes `reads: []`, `writes: []` | Emits `network` and `idempotent` from Canon; takes `reads`/`writes` via `CommandPolicy` (`tests/native`) | Canon vectors only |
 | Extended Parley-vous metadata (`reads`, `writes`, `secrets`, `errors`, `retention`) | Excluded in `cli/v1` (RFC 0001 §3.1) | Excluded in `cli/v1` | N/A | N/A | N/A | Hardcodes `retention: { count: 50 }`, `reads: []`, `writes: []`; omits `secrets` | Application-supplied via `CommandPolicy` & `tool_declaration` (`reads`, `writes`, `secrets`, `errors`, `retention`; `tests/native`) | Not covered |
-| Parley-vous integration witness (real pinned writer) | N/A | N/A | N/A | N/A | N/A | Implemented (real pinned `parley-vous/write` `e540b32` in Bun, Node, and strict `tsc`; `tests/emit_typescript.rs`) | Implemented (full `cli/v1` resolved adapter; `tests/native` pinned to real `parley-vous` `e540b32` on Rust 1.100) | Not in shared corpus |
+| Parley-vous integration witness (real pinned writer) | N/A | N/A | N/A | N/A | N/A | Implemented (real pinned `parley-vous/write` `e540b32` in Bun, Node, and strict `tsc`; `tests/emit_typescript.rs`) | Implemented (full `cli/v1` resolved adapter + `gh-wait` acceptance fixture; `tests/native` pinned to real `parley-vous` `e540b32` on Rust 1.100) | Not in shared corpus |
 | Provenance, digests, atomic staging, and stale checks | `fingerprint_v1` (JCS SHA-256; `jcs.rs`) | N/A | Deterministic output | Implemented (`cli.provenance.json`, atomic staging, scoped stale cleanup; `provenance.rs`, `tests/provenance.rs`) | Implemented (`cli.provenance.json`, atomic staging, scoped stale cleanup, offline `check_dir`, clean-dir repeatability; `provenance.rs`, `tests/provenance.rs`) | Base files byte-identical across all four modes (`tests/provenance.rs`) | Base module preserved verbatim + repeatable output (`tests/generator.rs`, `tests/provenance.rs`) | Canon digest vectors in `corpus/cli-v1/manifest.json` |
 | Generator CLI binary | N/A | Library-only | Library-only | Unsupported (library-only; no binary) | Implemented (`wesley-cli-rust` binary; `main.rs`, `schemas/message.json`) | N/A | `--parley-vous` flag on `wesley-cli-rust` | N/A |
 
@@ -81,6 +81,8 @@ Table 3 tracks which crates actually execute each artifact group in `corpus/cli-
 _Table 3. Current execution coverage of `corpus/cli-v1` artifacts by crate and cross-emitter differential runner._
 
 The workspace differential conformance harness in `crates/wesley-cli/tests/differential_conformance.rs` executes all 97 behavioral vectors from `corpus/cli-v1/manifest.json` (67 argv vectors, 7 usage nodes, and 23 payload schema checks) across `wesley-cli-typescript` (Bun and Node) and standalone `wesley-cli-rust`, asserting exact JSON schema equality, 0 divergences, 0 failures, and 0 untested vectors alongside a calibrated fault-injection test.
+
+The real-world `gh-wait` acceptance fixture in `examples/gh-wait/` lowers `examples/gh-wait/gh-wait.graphql` once to committed Rust (`examples/gh-wait/rust/`) and TypeScript (`examples/gh-wait/typescript/`) outputs sharing a single `CanonV1` fingerprint (`crates/wesley-cli/tests/gh_wait_examples.rs`), and executes the generated Rust Parley-vous bindings end-to-end against pinned `parley-vous` `e540b32` with application-level domain validation outside the generated parser (`crates/wesley-cli-rust/tests/native/tests/gh_wait_acceptance.rs`).
 
 ## Adding a new `wesley-cli-<target>` column
 

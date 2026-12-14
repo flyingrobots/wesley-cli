@@ -14,6 +14,11 @@ pub mod rich_standalone {
     include!(concat!(env!("OUT_DIR"), "/rich_standalone_bindings.rs"));
 }
 
+#[allow(dead_code, non_camel_case_types)]
+pub mod gh_wait {
+    include!("../../../../../examples/gh-wait/rust/cli.rs");
+}
+
 #[cfg(test)]
 mod tests {
     use super::commands::{
