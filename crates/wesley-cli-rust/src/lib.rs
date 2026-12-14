@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::print_stdout, clippy::print_stderr)]
 
+mod results_emit;
+
 use thiserror::Error;
 use wesley_cli_canon::{CanonV1, CommandSpec, FlagDefault, fingerprint_v1};
 
@@ -31,6 +33,14 @@ pub enum Error {
     /// The declaration requires behavior outside this emitter's subset.
     #[error("unsupported Rust command shape in {0} ({1})")]
     Unsupported(String, &'static str),
+    /// A generated Rust identifier is invalid or collides with another item.
+    #[error("invalid Rust identifier `{name}` ({reason})")]
+    InvalidIdentifier {
+        /// The offending identifier or GraphQL name.
+        name: String,
+        /// Why the identifier was rejected.
+        reason: &'static str,
+    },
 }
 
 /// Lower SDL once, then render a complete Rust module in memory.
@@ -79,6 +89,16 @@ pub fn emit(canon: &CanonV1, target: Target) -> Result<String, Error> {
         source.push_str(include_str!("native.rs.in"));
     }
     Ok(source)
+}
+
+/// Render `std`-only Rust result structs, reachable nested objects and enums,
+/// and canonical `ResultRef` identity constants from an existing canonical model.
+///
+/// # Errors
+/// Returns an error if `canon` fails validation or contains an invalid or
+/// colliding Rust identifier.
+pub fn emit_result_types(canon: &CanonV1) -> Result<String, Error> {
+    results_emit::emit_result_types(canon)
 }
 
 fn check(command: &CommandSpec, target: Target) -> Result<(), Error> {
