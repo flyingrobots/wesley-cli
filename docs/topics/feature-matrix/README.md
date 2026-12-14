@@ -8,7 +8,7 @@ visibility: public
 authors: [James Ross, Gemini 4 Neon]
 created: 2026-12-14T09:10:00-08:00
 updated: 2026-12-14T18:20:00-08:00
-related: [../../README.md, ../README.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#39, flyingrobots/wesley-cli#42, flyingrobots/wesley-cli#56]
+related: [../../README.md, ../README.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#39, flyingrobots/wesley-cli#42, flyingrobots/wesley-cli#43, flyingrobots/wesley-cli#56]
 ---
 
 # Wesley CLI feature matrix
@@ -55,7 +55,7 @@ Table 2 compares the shared compiler layers alongside a dedicated column for eve
 | Command effect metadata (`network`, `idempotent`) | Implemented (`CommandSpec`) | Implemented (`directives.rs`) | N/A | Emitted in `parleyTool` (`parley_emit.rs`) | Implemented (`network` and `idempotent` on `Command`; `lib.rs`, `tests/generator.rs`) | Emits `network` and `idempotent`; hardcodes `reads: []`, `writes: []` | Emits `idempotent` and `network: false`; takes `reads`/`writes` at runtime | Canon vectors only |
 | Extended Parley-vous metadata (`reads`, `writes`, `secrets`, `errors`, `retention`) | Excluded in `cli/v1` (RFC 0001 §3.1) | Excluded in `cli/v1` | N/A | N/A | N/A | Hardcodes `retention: { count: 50 }`, `reads: []`, `writes: []`; omits `secrets` | Takes `reads`/`writes` at runtime; hardcodes `secrets: []`, `errors: None`, `retention: None` | Not covered |
 | Parley-vous integration witness (real pinned writer) | N/A | N/A | N/A | N/A | N/A | Implemented (real pinned `parley-vous/write` `e540b32` in Bun, Node, and strict `tsc`; `tests/emit_typescript.rs`) | Implemented (narrow subset; `tests/native` pinned to real `parley-vous` `e540b32` on Rust 1.100) | Not in shared corpus |
-| Provenance, digests, atomic staging, and stale checks | `fingerprint_v1` (JCS SHA-256; `jcs.rs`) | N/A | Deterministic output | Implemented (`cli.provenance.json`, atomic staging, scoped stale cleanup; `provenance.rs`, `tests/provenance.rs`) | Implemented (`cli.provenance.json`, atomic staging, scoped stale cleanup; `provenance.rs`, `tests/provenance.rs`; offline stale check tracked in `#43`) | Base files byte-identical across all four modes (`tests/provenance.rs`) | Repeatable single-file output (`tests/generator.rs`) | Canon digest vectors in `corpus/cli-v1/manifest.json` |
+| Provenance, digests, atomic staging, and stale checks | `fingerprint_v1` (JCS SHA-256; `jcs.rs`) | N/A | Deterministic output | Implemented (`cli.provenance.json`, atomic staging, scoped stale cleanup; `provenance.rs`, `tests/provenance.rs`) | Implemented (`cli.provenance.json`, atomic staging, scoped stale cleanup, offline `check_dir`, clean-dir repeatability; `provenance.rs`, `tests/provenance.rs`) | Base files byte-identical across all four modes (`tests/provenance.rs`) | Repeatable single-file output (`tests/generator.rs`, `tests/provenance.rs`) | Canon digest vectors in `corpus/cli-v1/manifest.json` |
 | Generator CLI binary | N/A | Library-only | Library-only | Unsupported (library-only; no binary) | Implemented (`wesley-cli-rust` binary; `main.rs`, `schemas/message.json`) | N/A | `--parley-vous` flag on `wesley-cli-rust` | N/A |
 
 _Table 2. Verified capability status across the core compiler layers and every `wesley-cli-*` language emitter on `main` (`6a5b252`)._
