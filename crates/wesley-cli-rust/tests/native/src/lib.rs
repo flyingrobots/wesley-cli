@@ -74,4 +74,72 @@ mod tests {
                 .is_none()
         );
     }
+
+    #[test]
+    fn resolved_json_and_command_policy_with_secrets_and_retention() {
+        use super::commands::{
+            CheckArgs, CliAction, CliArgs, CommandPolicy, PreparedRun, prepare_run,
+            strip_writer_flags, tool_declaration,
+        };
+
+        let stripped = strip_writer_flags(&[
+            "--human".into(),
+            "--dry-run".into(),
+            "check".into(),
+            "--".into(),
+            "--schema".into(),
+        ]);
+        assert!(stripped.flags.human);
+        assert!(stripped.flags.dry_run);
+        assert!(!stripped.flags.schema);
+        assert_eq!(stripped.argv, vec!["check", "--", "--schema"]);
+
+        let action = parse(&["check".into()]).unwrap();
+        assert_eq!(action, CliAction::Command(CliArgs::Check(CheckArgs {})));
+        let CliAction::Command(cli_args) = action else {
+            panic!("expected command");
+        };
+        let resolved = cli_args.to_resolved_json();
+        assert_eq!(resolved.get("command"), Some(&json!("check")));
+        assert_eq!(resolved.get("args"), Some(&json!({})));
+
+        let tool = tool_declaration(
+            Some(100),
+            |cmd| CommandPolicy {
+                reads: if cmd.id == "check" {
+                    &["stdin"][..]
+                } else {
+                    &[]
+                },
+                writes: if cmd.id == "check" {
+                    &["report"][..]
+                } else {
+                    &[]
+                },
+                secrets: &["GH_TOKEN", "GITHUB_TOKEN"],
+                errors: None,
+                records: lifecycle(),
+            },
+            |result| Some(schema(result.id)),
+        )
+        .unwrap();
+        assert_eq!(tool.retention.as_ref().map(|r| r.count), Some(100));
+        assert_eq!(tool.commands.len(), 2);
+        assert_eq!(tool.commands[0].secrets, ["GH_TOKEN", "GITHUB_TOKEN"]);
+
+        let prepared = prepare_run(&["--human".into(), "check".into()]);
+        match prepared {
+            PreparedRun::Invoke {
+                command,
+                args,
+                config,
+            } => {
+                assert_eq!(command.id, "check");
+                assert_eq!(args, CliArgs::Check(CheckArgs {}));
+                assert_eq!(config.argv, vec!["--human", "check"]);
+                assert_eq!(config.resolved, Some(resolved));
+            }
+            other => panic!("expected PreparedRun::Invoke, got {other:?}"),
+        }
+    }
 }

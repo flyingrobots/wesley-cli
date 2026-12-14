@@ -473,19 +473,66 @@ fn malformed_input_preserves_the_old_file() {
 }
 
 #[test]
-fn parley_vous_network_commands_are_unsupported() {
-    refuses(
-        &SDL.replace("network: false", "network: true"),
-        &["--parley-vous"],
-        "network",
-    );
+fn parley_vous_accepts_qw_canon_and_emits_resolved_adapter() {
+    let canon = decode_strict_json(QW_CANON_JSON).unwrap();
+    let source = emit(&canon, Target::ParleyVous).unwrap();
+    assert!(source.contains("parley_vous::bridge"));
+    assert!(source.contains("pub fn to_resolved_json"));
+    assert!(source.contains("pub struct CommandPolicy"));
+    assert!(source.contains("pub fn tool_declaration"));
+    assert!(source.contains("pub fn strip_writer_flags"));
+    assert!(source.contains("pub fn prepare_run"));
+    assert!(source.contains("pub fn run_with_adapter"));
+    assert!(source.contains("warpspace.verify"));
 }
 
 #[test]
-fn parley_vous_undeclared_switch_semantics_are_unsupported() {
+fn parley_vous_accepts_network_and_general_flags_contracts() {
+    let sdl = r#"
+schema @cliTool(name: "gh-wait", version: "0.2.0", intent: "Wait on GitHub checks") {
+  query: Query
+}
+type Query { version: String! }
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(
+  name: String!
+  intent: String!
+  idempotent: Boolean!
+  network: Boolean!
+  emits: [String!]! = []
+) on INPUT_OBJECT
+directive @pos(index: Int!, rest: Boolean = false) on INPUT_FIELD_DEFINITION
+directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
+directive @cliResult(id: String!, version: String!) on OBJECT
+
+input PrWaitArgs @cliCommand(
+  name: "pr.wait"
+  intent: "Wait for pull request checks"
+  idempotent: true
+  network: true
+  emits: ["WaitResult"]
+) {
+  pr: Int! @pos(index: 0)
+  repo: String @flag(name: "--repo", short: "-R")
+  interval: Int! = 15 @flag(name: "--interval")
+}
+
+type WaitResult @cliResult(id: "gh-wait.pr.result", version: "1.0.0") {
+  passed: Boolean!
+}
+"#;
+    let source = generate(sdl, Target::ParleyVous).unwrap();
+    assert!(source.contains("pub fn to_resolved_json"));
+    assert!(source.contains("gh-wait.pr.result"));
+    assert!(source.contains("network: true"));
+    assert!(source.contains("pub fn run_with_adapter"));
+}
+
+#[test]
+fn parley_vous_rejects_reserved_writer_result_ids() {
     refuses(
-        &SDL.replace("--human", "--other"),
+        &SDL.replace("sample.check", "parley-vous.check"),
         &["--parley-vous"],
-        "flag",
+        "reserved writer result",
     );
 }
