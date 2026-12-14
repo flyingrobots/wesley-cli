@@ -232,10 +232,10 @@ fn main() {
         ]),
         Ok(CliAction::Command(CliArgs::Calc(CalcArgs {
             value: -42,
-            extra: vec!["extra1".into()],
+            extra: Some(vec!["extra1".into()]),
             max: i32::MAX,
             min: i32::MIN,
-            tags: vec!["alpha".into(), "beta".into()],
+            tags: Some(vec!["alpha".into(), "beta".into()]),
         })))
     );
     assert!(command_arg_schema("calc").is_some());

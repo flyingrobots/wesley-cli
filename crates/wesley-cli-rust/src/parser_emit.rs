@@ -79,20 +79,27 @@ pub(crate) fn emit_parser_module(canon: &CanonV1) -> Result<String, Error> {
     let _ = writeln!(out, "pub const VERSION: &str = {:?};", canon.tool.version);
     let _ = writeln!(out, "pub const FINGERPRINT: &str = {fingerprint:?};\n");
 
-    usage_emit::emit_render_usage(&mut out, canon);
+    append_parser_runtime(&mut out, canon)?;
+    Ok(out)
+}
+
+/// Append usage rendering, command-tree resolution, leaf scanners, `parse_cli`,
+/// and `parse_cli_os` assuming `TOOL`, `VERSION`, `FINGERPRINT`, and domain types
+/// have already been emitted into `out`.
+pub(crate) fn append_parser_runtime(out: &mut String, canon: &CanonV1) -> Result<(), Error> {
+    usage_emit::emit_render_usage(out, canon);
     out.push_str(PARSER_RUNTIME_PREFIX_RS);
-    emit_command_tree(&mut out, canon);
+    emit_command_tree(out, canon);
     out.push_str(PARSER_RESOLVE_ENTRY_BODY_RS);
     out.push_str(LEAF_SCANNER_HELPERS_RS);
 
     for (cmd_idx, cmd) in canon.commands.iter().enumerate() {
-        emit_command_leaf_parser(&mut out, cmd_idx, cmd)?;
+        emit_command_leaf_parser(out, cmd_idx, cmd)?;
     }
 
-    emit_parse_cli_dispatch(&mut out, &canon.commands);
+    emit_parse_cli_dispatch(out, &canon.commands);
     out.push_str(PARSE_CLI_OS_RS);
-
-    Ok(out)
+    Ok(())
 }
 
 fn emit_command_tree(out: &mut String, canon: &CanonV1) {
