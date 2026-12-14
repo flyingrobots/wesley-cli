@@ -1,0 +1,125 @@
+{
+  "contract": "canon/positive/gh-wait.canon.json",
+  "contractSha256": "dd95a11ce4918252b1164c75e339cadd420d9c99de841551e0c1862d4ad751d3",
+  "cases": [
+    {
+      "id": "gh-wait-snapshot-valid-waiting-null-actual",
+      "target": "result:gh-wait.snapshot@1.0.0",
+      "valid": true,
+      "payload": {
+        "actual": null,
+        "count": 3,
+        "head": "abc1234",
+        "outcome": "WAITING",
+        "pending": 2,
+        "pr": "https://github.com/org/repo/pull/42",
+        "trigger": "ATTACH"
+      }
+    },
+    {
+      "id": "gh-wait-snapshot-valid-superseded-with-actual",
+      "target": "result:gh-wait.snapshot@1.0.0",
+      "valid": true,
+      "payload": {
+        "actual": "def5678",
+        "count": 0,
+        "head": "abc1234",
+        "outcome": "SUPERSEDED",
+        "pending": 0,
+        "pr": "https://github.com/org/repo/pull/42",
+        "trigger": "EVENT"
+      }
+    },
+    {
+      "id": "gh-wait-snapshot-invalid-unknown-outcome",
+      "target": "result:gh-wait.snapshot@1.0.0",
+      "valid": false,
+      "payload": {
+        "actual": null,
+        "count": 1,
+        "head": "abc1234",
+        "outcome": "UNKNOWN_STATUS",
+        "pending": 0,
+        "pr": "https://github.com/org/repo/pull/42",
+        "trigger": "STOP"
+      }
+    },
+    {
+      "id": "gh-wait-snapshot-invalid-missing-trigger",
+      "target": "result:gh-wait.snapshot@1.0.0",
+      "valid": false,
+      "payload": {
+        "actual": null,
+        "count": 1,
+        "head": "abc1234",
+        "outcome": "PASSED",
+        "pending": 0,
+        "pr": "https://github.com/org/repo/pull/42"
+      }
+    },
+    {
+      "id": "gh-wait-checks-args-valid",
+      "target": "args:checks",
+      "valid": true,
+      "payload": {
+        "head": "abc1234",
+        "timeout": 1800,
+        "url": "https://github.com/org/repo/pull/42"
+      }
+    },
+    {
+      "id": "gh-wait-checks-args-invalid-unknown-by",
+      "target": "args:checks",
+      "valid": false,
+      "payload": {
+        "by": "octocat",
+        "head": "abc1234",
+        "timeout": 1800,
+        "url": "https://github.com/org/repo/pull/42"
+      }
+    },
+    {
+      "id": "gh-wait-review-args-valid",
+      "target": "args:review",
+      "valid": true,
+      "payload": {
+        "by": "octocat",
+        "head": "abc1234",
+        "timeout": 300,
+        "url": "https://github.com/org/repo/pull/42"
+      }
+    },
+    {
+      "id": "gh-wait-review-args-invalid-missing-by",
+      "target": "args:review",
+      "valid": false,
+      "payload": {
+        "head": "abc1234",
+        "timeout": 300,
+        "url": "https://github.com/org/repo/pull/42"
+      }
+    },
+    {
+      "id": "gh-wait-invocation-valid-checks",
+      "target": "invocation",
+      "valid": true,
+      "payload": {
+        "command": "checks",
+        "args": {
+          "head": "abc1234",
+          "timeout": 1800,
+          "url": "https://github.com/org/repo/pull/42"
+        }
+      }
+    },
+    {
+      "id": "gh-wait-invocation-invalid-unknown-command",
+      "target": "invocation",
+      "valid": false,
+      "payload": {
+        "command": "merge",
+        "args": {}
+      }
+    }
+  ]
+}

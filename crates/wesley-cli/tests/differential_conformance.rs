@@ -20,7 +20,7 @@
 //!    `{ "kind": "help", "command": "<id or null>", "usageFacts": { ... } }`
 //!    - Root node `""` normalizes to `"command": null` in both TS and Rust.
 //!    - Usage text is verified for `nonEmpty`, `lfOnly`, `noAnsi`, `matchesRenderUsage`, and
-//!      every semantic fact declared in `corpus/cli-v1/usage/qw-usage.json`.
+//!      every semantic fact declared in the contract's `corpus/cli-v1/usage/*.json` file.
 //! 3. **Version control action**:
 //!    `{ "kind": "version", "version": "<semver>" }`
 //! 4. **Diagnostic error**:
@@ -40,7 +40,7 @@
 //! 6. **Schemas & payload validation**:
 //!    - `invocationSchema`, `commandArgSchemas`, and `resultSchemas` must be JSON-value equal
 //!      between TS (Bun), TS (Node), and Rust.
-//!    - All 13 `corpus/cli-v1/payloads/qw-payloads.json` vectors must produce identical
+//!    - All `corpus/cli-v1/payloads/*.json` vectors must produce identical
 //!      Draft 2020-12 validation outcomes across TS and Rust and match the corpus oracle.
 
 use serde::Serialize;
@@ -463,8 +463,9 @@ fn expected_usage_facts_for_node(node: &Value) -> Value {
 }
 
 fn expected_normalized_argv_outcome(
+    contract: &str,
     outcome: &Value,
-    usage_nodes_by_id: &BTreeMap<String, Value>,
+    usage_nodes_by_id: &BTreeMap<(String, String), Value>,
 ) -> Value {
     let kind = outcome
         .get("kind")
@@ -492,7 +493,9 @@ fn expected_normalized_argv_outcome(
                     } else {
                         Value::String(node_id.to_owned())
                     };
-                    let usage_facts = if let Some(node) = usage_nodes_by_id.get(node_id) {
+                    let usage_facts = if let Some(node) =
+                        usage_nodes_by_id.get(&(contract.to_owned(), node_id.to_owned()))
+                    {
                         expected_usage_facts_for_node(node)
                     } else {
                         json!({
@@ -541,7 +544,11 @@ fn expected_normalized_argv_outcome(
     }
 }
 
-fn normalize_raw_argv_outcome(raw: &Value, usage_nodes_by_id: &BTreeMap<String, Value>) -> Value {
+fn normalize_raw_argv_outcome(
+    contract: &str,
+    raw: &Value,
+    usage_nodes_by_id: &BTreeMap<(String, String), Value>,
+) -> Value {
     let kind = raw.get("kind").and_then(Value::as_str).expect("raw.kind");
     match kind {
         "command" | "version" | "error" => raw.clone(),
@@ -553,7 +560,9 @@ fn normalize_raw_argv_outcome(raw: &Value, usage_nodes_by_id: &BTreeMap<String, 
                 .get("matchesRenderUsage")
                 .and_then(Value::as_bool)
                 .expect("help.matchesRenderUsage");
-            let usage_facts = if let Some(node) = usage_nodes_by_id.get(node_id) {
+            let usage_facts = if let Some(node) =
+                usage_nodes_by_id.get(&(contract.to_owned(), node_id.to_owned()))
+            {
                 normalize_usage_facts(node, text, matches_render)
             } else {
                 json!({
@@ -579,19 +588,22 @@ fn write_ts_bundle(dir: &Path, bundle: &TypeScriptBundle) {
     fs::write(dir.join("cli.schemas.ts"), &bundle.schemas_ts).expect("write cli.schemas.ts");
 }
 
-fn run_ts_contract(
-    canon: &CanonV1,
-    argv_cases: &[Value],
-    usage_nodes: &[Value],
-    usage_nodes_by_id: &BTreeMap<String, Value>,
-    runtime: &str,
-) -> ContractExecution {
-    let bundle = emit_typescript(canon).expect("emit_typescript should succeed");
+struct ContractRunInput<'a> {
+    contract: &'a str,
+    canon: &'a CanonV1,
+    argv_cases: &'a [Value],
+    usage_nodes: &'a [Value],
+    usage_nodes_by_id: &'a BTreeMap<(String, String), Value>,
+}
+
+fn run_ts_contract(input: &ContractRunInput<'_>, runtime: &str) -> ContractExecution {
+    let bundle = emit_typescript(input.canon).expect("emit_typescript should succeed");
     let dir = tempdir().expect("tempdir for ts");
     write_ts_bundle(dir.path(), &bundle);
 
-    let cases_json = serde_json::to_string(argv_cases).expect("serialize argv cases");
-    let usage_ids: Vec<&str> = usage_nodes
+    let cases_json = serde_json::to_string(input.argv_cases).expect("serialize argv cases");
+    let usage_ids: Vec<&str> = input
+        .usage_nodes
         .iter()
         .map(|n| n.get("id").and_then(Value::as_str).expect("node id"))
         .collect();
@@ -700,12 +712,13 @@ console.log(JSON.stringify({{
     );
 
     let parsed: Value = serde_json::from_slice(&output.stdout).expect("parse TS driver JSON");
-    parse_contract_execution(&parsed, usage_nodes_by_id)
+    parse_contract_execution(input.contract, &parsed, input.usage_nodes_by_id)
 }
 
 fn parse_contract_execution(
+    contract: &str,
     parsed: &Value,
-    usage_nodes_by_id: &BTreeMap<String, Value>,
+    usage_nodes_by_id: &BTreeMap<(String, String), Value>,
 ) -> ContractExecution {
     let mut argv_outcomes = BTreeMap::new();
     for (id, raw) in parsed
@@ -715,7 +728,7 @@ fn parse_contract_execution(
     {
         argv_outcomes.insert(
             id.clone(),
-            normalize_raw_argv_outcome(raw, usage_nodes_by_id),
+            normalize_raw_argv_outcome(contract, raw, usage_nodes_by_id),
         );
     }
 
@@ -815,6 +828,7 @@ fn json_escape(s: &str) -> String {
     out
 }
 
+#[allow(dead_code)]
 fn json_str_vec(items: &[String]) -> String {
     let inner: Vec<String> = items.iter().map(|s| json_escape(s)).collect();
     format!("[{}]", inner.join(","))
@@ -1043,16 +1057,36 @@ fn serialize_cli_args(args: &generated::CliArgs) -> (&'static str, String) {
 "#
 }
 
-fn run_rust_contract(
-    canon: &CanonV1,
-    argv_cases: &[Value],
-    usage_nodes: &[Value],
-    usage_nodes_by_id: &BTreeMap<String, Value>,
-    args_serializer: &str,
-) -> ContractExecution {
-    let expected_fp = fingerprint_v1(canon).expect("canon fingerprint");
+fn rust_gh_wait_args_serializer() -> &'static str {
+    r#"
+fn serialize_cli_args(args: &generated::CliArgs) -> (&'static str, String) {
+    match args {
+        generated::CliArgs::Checks(a) => (
+            "checks",
+            json_obj(vec![
+                ("head", json_escape(&a.head)),
+                ("timeout", a.timeout.to_string()),
+                ("url", json_escape(&a.url)),
+            ]),
+        ),
+        generated::CliArgs::Review(a) => (
+            "review",
+            json_obj(vec![
+                ("by", json_escape(&a.by)),
+                ("head", json_escape(&a.head)),
+                ("timeout", a.timeout.to_string()),
+                ("url", json_escape(&a.url)),
+            ]),
+        ),
+    }
+}
+"#
+}
+
+fn run_rust_contract(input: &ContractRunInput<'_>, args_serializer: &str) -> ContractExecution {
+    let expected_fp = fingerprint_v1(input.canon).expect("canon fingerprint");
     let generated_source =
-        emit_rust(canon, Target::Standalone).expect("emit_rust standalone should succeed");
+        emit_rust(input.canon, Target::Standalone).expect("emit_rust standalone should succeed");
 
     let mut driver = String::new();
     driver.push_str("mod generated;\n");
@@ -1066,7 +1100,7 @@ fn run_rust_contract(
          \x20   let mut argv_entries: Vec<(String, String)> = Vec::new();"
     );
 
-    for case in argv_cases {
+    for case in input.argv_cases {
         let id = case.get("id").and_then(Value::as_str).expect("case id");
         if let Some(hex_tokens) = case.get("argvHexTokens").and_then(Value::as_array) {
             let byte_vecs: Vec<Vec<u8>> = hex_tokens
@@ -1138,7 +1172,7 @@ fn run_rust_contract(
         }
     }
 
-    if usage_nodes.is_empty() {
+    if input.usage_nodes.is_empty() {
         driver.push_str(
             "    let usage_entries: Vec<(String, String)> = Vec::new();\n\
              \x20   let fallback_entries: Vec<(&str, String)> = Vec::new();\n",
@@ -1152,7 +1186,7 @@ fn run_rust_contract(
              \x20   fallback_entries.push((\"unknown\", (generated::render_usage(Some(\"unknown\")) == root_usage).to_string()));\n\
              \x20   fallback_entries.push((\"hostile\", (generated::render_usage(Some(\"__proto__\")) == root_usage).to_string()));\n",
         );
-        for node in usage_nodes {
+        for node in input.usage_nodes {
             let id = node.get("id").and_then(Value::as_str).expect("node id");
             let arg = if id.is_empty() {
                 "None".to_owned()
@@ -1239,7 +1273,7 @@ fn run_rust_contract(
     );
 
     let parsed: Value = serde_json::from_slice(&run.stdout).expect("parse Rust driver JSON");
-    parse_contract_execution(&parsed, usage_nodes_by_id)
+    parse_contract_execution(input.contract, &parsed, input.usage_nodes_by_id)
 }
 
 fn validate_payload_case(schemas: &EmitterSchemas, case: &Value) -> Value {
@@ -1532,7 +1566,7 @@ fn typescript_and_rust_achieve_full_differential_parity_across_corpus_cli_v1() {
         .and_then(Value::as_array)
         .expect("manifest.usageFacts");
     let mut usage_nodes_by_contract: BTreeMap<String, (String, Vec<Value>)> = BTreeMap::new();
-    let mut usage_nodes_by_id: BTreeMap<String, Value> = BTreeMap::new();
+    let mut usage_nodes_by_id: BTreeMap<(String, String), Value> = BTreeMap::new();
     for file_val in usage_files {
         let rel = file_val.as_str().expect("usage file path");
         let doc = corpus_json(rel);
@@ -1565,7 +1599,7 @@ fn typescript_and_rust_achieve_full_differential_parity_across_corpus_cli_v1() {
                 },
                 expected,
             );
-            usage_nodes_by_id.insert(id.to_owned(), node.clone());
+            usage_nodes_by_id.insert((contract.clone(), id.to_owned()), node.clone());
         }
         usage_nodes_by_contract.insert(contract, (rel.to_owned(), nodes));
     }
@@ -1592,6 +1626,7 @@ fn typescript_and_rust_achieve_full_differential_parity_across_corpus_cli_v1() {
         for case in &cases {
             let id = case.get("id").and_then(Value::as_str).expect("case id");
             let expected = expected_normalized_argv_outcome(
+                &contract,
                 case.get("outcome").expect("case outcome"),
                 &usage_nodes_by_id,
             );
@@ -1649,8 +1684,8 @@ fn typescript_and_rust_achieve_full_differential_parity_across_corpus_cli_v1() {
 
     assert_eq!(
         report.vectors.len(),
-        67,
-        "manifest must register all 67 corpus/cli-v1 vectors (40 qw-argv + 10 numeric-and-list-argv + 4 qw-usage + 13 qw-payloads)"
+        97,
+        "manifest must register all 97 corpus/cli-v1 vectors (40 qw-argv + 10 numeric-and-list-argv + 17 gh-wait-argv + 4 qw-usage + 3 gh-wait-usage + 13 qw-payloads + 10 gh-wait-payloads)"
     );
 
     // Execute each contract once per emitter (Bun, Node, Rust).
@@ -1665,18 +1700,20 @@ fn typescript_and_rust_achieve_full_differential_parity_across_corpus_cli_v1() {
         let args_serializer = match contract.as_str() {
             "canon/positive/qw.canon.json" => rust_qw_args_serializer(),
             "canon/positive/numeric-and-list.canon.json" => rust_numeric_args_serializer(),
+            "canon/positive/gh-wait.canon.json" => rust_gh_wait_args_serializer(),
             other => panic!("unsupported corpus contract in differential harness: {other}"),
         };
 
-        let ts_bun = run_ts_contract(&canon, cases, usage_nodes, &usage_nodes_by_id, "bun");
-        let ts_node = run_ts_contract(&canon, cases, usage_nodes, &usage_nodes_by_id, "node");
-        let rust = run_rust_contract(
-            &canon,
-            cases,
+        let run_input = ContractRunInput {
+            contract,
+            canon: &canon,
+            argv_cases: cases,
             usage_nodes,
-            &usage_nodes_by_id,
-            args_serializer,
-        );
+            usage_nodes_by_id: &usage_nodes_by_id,
+        };
+        let ts_bun = run_ts_contract(&run_input, "bun");
+        let ts_node = run_ts_contract(&run_input, "node");
+        let rust = run_rust_contract(&run_input, args_serializer);
 
         // Exact JSON equality of commandArgSchemas, invocationSchema, and resultSchemas.
         assert_schemas_identical(contract, &ts_bun.schemas, &ts_node.schemas, &rust.schemas);
@@ -1685,6 +1722,7 @@ fn typescript_and_rust_achieve_full_differential_parity_across_corpus_cli_v1() {
         for case in cases {
             let id = case.get("id").and_then(Value::as_str).expect("case id");
             let expected = expected_normalized_argv_outcome(
+                contract,
                 case.get("outcome").expect("case outcome"),
                 &usage_nodes_by_id,
             );
@@ -1798,7 +1836,7 @@ fn typescript_and_rust_achieve_full_differential_parity_across_corpus_cli_v1() {
         "serialized DifferentialReport must be non-empty"
     );
 
-    assert_eq!(report.summary.total, 67, "expected 67 total corpus vectors");
+    assert_eq!(report.summary.total, 97, "expected 97 total corpus vectors");
     assert_eq!(
         report.summary.fail, 0,
         "expected 0 differential failures:\n{report_json}"
@@ -1812,7 +1850,7 @@ fn typescript_and_rust_achieve_full_differential_parity_across_corpus_cli_v1() {
         "expected 0 untested vectors:\n{report_json}"
     );
     assert_eq!(
-        report.summary.pass, 67,
-        "expected all 67 corpus vectors to pass:\n{report_json}"
+        report.summary.pass, 97,
+        "expected all 97 corpus vectors to pass:\n{report_json}"
     );
 }

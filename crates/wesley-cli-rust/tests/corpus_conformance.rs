@@ -2,7 +2,7 @@
 //!
 //! Emits standalone Rust modules via `wesley_cli_rust::emit(&canon, Target::Standalone)`,
 //! compiles each contract once with `rustc --edition=2024 -Dwarnings` (`std`-only), and
-//! verifies all 50 argv vectors, 4 usage nodes, 13 payload cases, and canon-reordering
+//! verifies all 67 argv vectors, 7 usage nodes, 23 payload cases, and canon-reordering
 //! determinism against `corpus/cli-v1`.
 #![allow(
     clippy::unwrap_used,
@@ -152,6 +152,29 @@ fn expected_numeric_invocation_expr(command: &str, args: &Value) -> String {
         "CliAction::Command(CliArgs::Calc(CalcArgs {{ \
          value: {value}, extra: {extra}, max: {max}, min: {min}, tags: {tags} }}))"
     )
+}
+
+fn expected_gh_wait_invocation_expr(command: &str, args: &Value) -> String {
+    let url = args.get("url").and_then(Value::as_str).expect("url");
+    let head = args.get("head").and_then(Value::as_str).expect("head");
+    let timeout = args
+        .get("timeout")
+        .and_then(Value::as_i64)
+        .expect("timeout");
+    match command {
+        "checks" => format!(
+            "CliAction::Command(CliArgs::Checks(ChecksArgs {{ \
+             url: String::from({url:?}), head: String::from({head:?}), timeout: {timeout} }}))"
+        ),
+        "review" => {
+            let by = args.get("by").and_then(Value::as_str).expect("by");
+            format!(
+                "CliAction::Command(CliArgs::Review(ReviewArgs {{ \
+                 url: String::from({url:?}), by: String::from({by:?}), head: String::from({head:?}), timeout: {timeout} }}))"
+            )
+        }
+        other => panic!("unexpected gh-wait invocation command: {other}"),
+    }
 }
 
 fn expected_control_expr(outcome: &Value) -> String {
@@ -588,14 +611,23 @@ fn parse_driver_stdout(stdout: &str) -> CompiledOutput {
     }
 }
 
-fn validate_qw_payload_corpus(output: &CompiledOutput) {
-    // Oracle: corpus/cli-v1/payloads/qw-payloads.json (all 13 cases).
-    let payloads_doc = corpus_json("payloads/qw-payloads.json");
+fn validate_payload_corpus(
+    output: &CompiledOutput,
+    rel_path: &str,
+    expected_total: usize,
+    expected_canon: usize,
+    expected_schema: usize,
+) {
+    let payloads_doc = corpus_json(rel_path);
     let cases = payloads_doc
         .get("cases")
         .and_then(Value::as_array)
-        .expect("qw-payloads.json cases");
-    assert_eq!(cases.len(), 13, "expected 13 payload cases");
+        .expect("payload cases");
+    assert_eq!(
+        cases.len(),
+        expected_total,
+        "expected {expected_total} payload cases in {rel_path}"
+    );
 
     let invocation_schema = output
         .invocation_schema
@@ -660,9 +692,15 @@ fn validate_qw_payload_corpus(output: &CompiledOutput) {
         );
     }
 
-    assert_eq!(canon_checked, 3, "expected 3 canon payload cases");
-    assert_eq!(schema_checked, 10, "expected 10 schema payload cases");
-    assert_eq!(canon_checked + schema_checked, 13);
+    assert_eq!(
+        canon_checked, expected_canon,
+        "expected {expected_canon} canon payload cases in {rel_path}"
+    );
+    assert_eq!(
+        schema_checked, expected_schema,
+        "expected {expected_schema} schema payload cases in {rel_path}"
+    );
+    assert_eq!(canon_checked + schema_checked, expected_total);
 }
 
 #[test]
@@ -730,7 +768,89 @@ fn qw_standalone_passes_all_corpus_argv_usage_and_payload_vectors() {
         "all 4 qw usage nodes must execute"
     );
 
-    validate_qw_payload_corpus(&output);
+    validate_payload_corpus(&output, "payloads/qw-payloads.json", 13, 3, 10);
+}
+
+#[test]
+fn gh_wait_standalone_passes_all_corpus_argv_usage_and_payload_vectors() {
+    // Oracle: corpus/cli-v1/argv/gh-wait-argv.json (17), usage/gh-wait-usage.json (3), payloads/gh-wait-payloads.json (10).
+    let canon = corpus_canon("canon/positive/gh-wait.canon.json");
+    let expected_fp = fingerprint_v1(&canon).expect("gh-wait fingerprint");
+    let generated_source =
+        emit(&canon, Target::Standalone).expect("gh-wait standalone should emit");
+
+    let argv_doc = corpus_json("argv/gh-wait-argv.json");
+    let argv_cases = argv_doc
+        .get("cases")
+        .and_then(Value::as_array)
+        .expect("gh-wait-argv.json cases");
+    assert_eq!(
+        argv_cases.len(),
+        17,
+        "gh-wait-argv.json must contain 17 vectors"
+    );
+
+    let usage_doc = corpus_json("usage/gh-wait-usage.json");
+    let usage_nodes = usage_doc
+        .get("nodes")
+        .and_then(Value::as_array)
+        .expect("gh-wait-usage.json nodes");
+    assert_eq!(
+        usage_nodes.len(),
+        3,
+        "gh-wait-usage.json must contain 3 nodes"
+    );
+
+    let mut driver = format!(
+        "use generated::{{ChecksArgs, CliAction, CliArgs, CliDiagnostic, ReviewArgs, \
+         parse, render_usage}};\n\
+         fn s(items: &[&str]) -> Vec<String> {{ items.iter().map(|v| (*v).to_owned()).collect() }}\n\
+         fn main() {{\n\
+         \x20   assert_eq!(generated::FINGERPRINT, {expected_fp:?}, \"standalone fingerprint mismatch\");\n\
+         \x20   let mut executed_argv: usize = 0;\n\
+         \x20   let mut executed_usage: usize = 0;\n"
+    );
+
+    let counts = append_argv_checks(&mut driver, argv_cases, expected_gh_wait_invocation_expr);
+    assert_eq!(
+        counts.invocation, 6,
+        "expected 6 gh-wait invocation vectors"
+    );
+    assert_eq!(counts.control, 4, "expected 4 gh-wait control vectors");
+    assert_eq!(
+        counts.diagnostic, 7,
+        "expected 7 gh-wait diagnostic vectors"
+    );
+
+    let usage_count = append_usage_checks(&mut driver, usage_nodes);
+    assert_eq!(usage_count, 3, "expected 3 gh-wait usage nodes");
+
+    driver.push_str(
+        "    println!(\"SCHEMA_INVOCATION\\t{}\", generated::INVOCATION_SCHEMA_JSON);\n\
+         \x20   for &(cmd_id, schema_json) in generated::COMMAND_ARG_SCHEMAS {\n\
+         \x20       assert_eq!(generated::command_arg_schema(cmd_id), Some(schema_json));\n\
+         \x20       println!(\"SCHEMA_COMMAND\\t{cmd_id}\\t{schema_json}\");\n\
+         \x20   }\n\
+         \x20   for entry in generated::RESULT_SCHEMAS {\n\
+         \x20       assert_eq!(generated::result_schema(entry.id, entry.version), Some(entry));\n\
+         \x20       println!(\"SCHEMA_RESULT\\t{}\\t{}\\t{}\", entry.id, entry.version, entry.schema_json);\n\
+         \x20   }\n\
+         \x20   println!(\"WITNESS_ARGV\\t{executed_argv}\");\n\
+         \x20   println!(\"WITNESS_USAGE\\t{executed_usage}\");\n\
+         }\n",
+    );
+
+    let output = compile_once_and_run(&generated_source, &driver);
+    assert_eq!(
+        output.executed_argv, 17,
+        "all 17 gh-wait argv vectors must execute"
+    );
+    assert_eq!(
+        output.executed_usage, 3,
+        "all 3 gh-wait usage nodes must execute"
+    );
+
+    validate_payload_corpus(&output, "payloads/gh-wait-payloads.json", 10, 0, 10);
 }
 
 #[test]
@@ -788,7 +908,7 @@ fn numeric_and_list_standalone_passes_all_corpus_argv_vectors() {
 
 #[test]
 fn positive_canon_standalone_emission_is_deterministic_across_reordering() {
-    // Oracle: corpus/cli-v1/manifest.json canonPositive (3/3 positive contracts).
+    // Oracle: corpus/cli-v1/manifest.json canonPositive (4/4 positive contracts).
     let manifest = corpus_json("manifest.json");
     let positives = manifest
         .get("canonPositive")
@@ -796,8 +916,8 @@ fn positive_canon_standalone_emission_is_deterministic_across_reordering() {
         .expect("manifest canonPositive");
     assert_eq!(
         positives.len(),
-        3,
-        "manifest.json must list 3 positive canon contracts"
+        4,
+        "manifest.json must list 4 positive canon contracts"
     );
 
     let mut emitted_by_id = BTreeMap::new();
@@ -828,7 +948,7 @@ fn positive_canon_standalone_emission_is_deterministic_across_reordering() {
         emitted_by_id.insert(id.to_owned(), src);
     }
 
-    assert_eq!(emitted_by_id.len(), 3, "all 3 positive canons must emit");
+    assert_eq!(emitted_by_id.len(), 4, "all 4 positive canons must emit");
     assert_eq!(
         emitted_by_id.get("qw"),
         emitted_by_id.get("qw-reordered"),

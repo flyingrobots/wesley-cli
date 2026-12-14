@@ -7,13 +7,13 @@ audience: Wesley CLI maintainers and target emitter authors
 visibility: public
 authors: [James Ross, Gemini 4 Neon]
 created: 2026-12-14T09:10:00-08:00
-updated: 2026-12-14T18:20:00-08:00
-related: [../../README.md, ../README.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#39, flyingrobots/wesley-cli#42, flyingrobots/wesley-cli#56]
+updated: 2026-12-14T18:30:00-08:00
+related: [../../README.md, ../README.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#39, flyingrobots/wesley-cli#42, flyingrobots/wesley-cli#44, flyingrobots/wesley-cli#56]
 ---
 
 # Wesley CLI feature matrix
 
-This living reference records the verified capability status of every layer in the Wesley CLI compiler pipeline on `main` (verified at baseline commit `6a5b252` plus `flyingrobots/wesley-cli#39` and `flyingrobots/wesley-cli#42`). Every status claim cites the source files and tests that witness it; a capability is marked **Implemented** only when automated tests exercise the real behavior.
+This living reference records the verified capability status of every layer in the Wesley CLI compiler pipeline on `main` (verified at baseline commit `6a5b252` plus `flyingrobots/wesley-cli#39`, `flyingrobots/wesley-cli#42`, and `flyingrobots/wesley-cli#44`). Every status claim cites the source files and tests that witness it; a capability is marked **Implemented** only when automated tests exercise the real behavior.
 
 ## Status legend
 
@@ -68,16 +68,19 @@ Table 3 tracks which crates actually execute each artifact group in `corpus/cli-
 
 | Corpus artifact group | Count | `wesley-cli` (`corpus_cli_v1.rs`) | `wesley-cli-schema` | `wesley-cli-typescript` | `wesley-cli-rust` | Differential (`differential_conformance.rs`) |
 | --- | --- | --- | --- | --- | --- | --- |
-| `canon/positive/*.canon.json` | 3 | Passing (all 3: schema, strict decode, JCS, SHA-256) | Own copy of `qw.canon.json` | Passing (`qw`, `numeric-and-list`; `qw-reordered` untested) | Passing (3/3 in `tests/corpus_conformance.rs`, including byte-identical `qw` vs `qw-reordered` standalone output) | `qw` and `numeric-and-list` executed side-by-side |
+| `canon/positive/*.canon.json` | 4 | Passing (all 4: schema, strict decode, JCS, SHA-256) | Own copy of `qw.canon.json` | Passing (`qw`, `numeric-and-list`; `qw-reordered` and `gh-wait` via differential) | Passing (4/4 in `tests/corpus_conformance.rs`, including byte-identical `qw` vs `qw-reordered` standalone output) | `qw`, `numeric-and-list`, and `gh-wait` executed side-by-side |
 | `canon/negative/*.json` | 18 | Passing (all 18) | Own invalid-canon test | Not run directly | Not run directly | N/A (validated by `corpus_cli_v1.rs`) |
 | `argv/qw-argv.json` | 40 | Structural check only | N/A | Passing (40/40 in Bun and Node) | Passing (40/40 standalone in `tests/corpus_conformance.rs`) | Passing (40/40; 0 divergences across Bun, Node, Rust) |
 | `argv/numeric-and-list-argv.json` | 10 | Structural check only | N/A | Passing (10/10 in Bun and Node) | Passing (10/10 standalone in `tests/corpus_conformance.rs`) | Passing (10/10; 0 divergences across Bun, Node, Rust) |
+| `argv/gh-wait-argv.json` | 17 | Structural check only | N/A | Passing (17/17 via differential in Bun and Node) | Passing (17/17 standalone in `tests/corpus_conformance.rs`) | Passing (17/17; 0 divergences across Bun, Node, Rust) |
 | `usage/qw-usage.json` | 4 nodes | Structural check only | N/A | Passing (4/4 in Bun and Node) | Passing (4/4 standalone in `tests/corpus_conformance.rs`) | Passing (4/4; 0 divergences across Bun, Node, Rust) |
+| `usage/gh-wait-usage.json` | 3 nodes | Structural check only | N/A | Passing (3/3 via differential in Bun and Node) | Passing (3/3 standalone in `tests/corpus_conformance.rs`) | Passing (3/3; 0 divergences across Bun, Node, Rust) |
 | `payloads/qw-payloads.json` | 13 | Passing (all 13 via `wesley-cli-schema`) | Passing (via `corpus_cli_v1.rs`) | Partial (2 result vectors in `emit_zod.rs`; args/invocation hardcoded separately) | Passing (13/13 standalone in `tests/corpus_conformance.rs`) | Passing (13/13; 0 divergences plus exact TS/Rust schema JSON equality) |
+| `payloads/gh-wait-payloads.json` | 10 | Passing (all 10 via `wesley-cli-schema`) | Passing (via `corpus_cli_v1.rs`) | Passing (10/10 via differential in Bun and Node) | Passing (10/10 standalone in `tests/corpus_conformance.rs`) | Passing (10/10; 0 divergences plus exact TS/Rust schema JSON equality) |
 
 _Table 3. Current execution coverage of `corpus/cli-v1` artifacts by crate and cross-emitter differential runner._
 
-The workspace differential conformance harness in `crates/wesley-cli/tests/differential_conformance.rs` executes all 67 behavioral vectors from `corpus/cli-v1/manifest.json` (50 argv vectors, 4 usage nodes, and 13 payload schema checks) across `wesley-cli-typescript` (Bun and Node) and standalone `wesley-cli-rust`, asserting exact JSON schema equality, 0 divergences, 0 failures, and 0 untested vectors alongside a calibrated fault-injection test.
+The workspace differential conformance harness in `crates/wesley-cli/tests/differential_conformance.rs` executes all 97 behavioral vectors from `corpus/cli-v1/manifest.json` (67 argv vectors, 7 usage nodes, and 23 payload schema checks) across `wesley-cli-typescript` (Bun and Node) and standalone `wesley-cli-rust`, asserting exact JSON schema equality, 0 divergences, 0 failures, and 0 untested vectors alongside a calibrated fault-injection test.
 
 ## Adding a new `wesley-cli-<target>` column
 
