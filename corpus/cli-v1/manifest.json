@@ -18,6 +18,11 @@
       "id": "numeric-and-list",
       "path": "canon/positive/numeric-and-list.canon.json",
       "expectedSha256": "c5859cd49323a68ad084f1b3c1da1504ef2dfee8d36b5a2dc9c88262c193da41"
+    },
+    {
+      "id": "gh-wait",
+      "path": "canon/positive/gh-wait.canon.json",
+      "expectedSha256": "dd95a11ce4918252b1164c75e339cadd420d9c99de841551e0c1862d4ad751d3"
     }
   ],
   "canonNegative": [
@@ -132,12 +137,15 @@
   ],
   "argvVectors": [
     "argv/qw-argv.json",
-    "argv/numeric-and-list-argv.json"
+    "argv/numeric-and-list-argv.json",
+    "argv/gh-wait-argv.json"
   ],
   "usageFacts": [
-    "usage/qw-usage.json"
+    "usage/qw-usage.json",
+    "usage/gh-wait-usage.json"
   ],
   "payloadVectors": [
-    "payloads/qw-payloads.json"
+    "payloads/qw-payloads.json",
+    "payloads/gh-wait-payloads.json"
   ]
 }
