@@ -5,12 +5,23 @@
   "required": ["_schema", "event", "message"],
   "properties": {
     "_schema": { "const": { "id": "wesley-cli-rust.message", "version": "1.0.0" } },
-    "event": { "enum": ["help", "schema", "error"] },
+    "event": { "enum": ["help", "schema", "error", "source"] },
     "message": { "type": "string", "minLength": 1 },
-    "schema": { "type": "object" }
+    "schema": { "type": "object" },
+    "source": { "type": "string", "minLength": 1 }
   },
-  "if": { "properties": { "event": { "const": "schema" } } },
-  "then": { "required": ["schema"] },
-  "else": { "not": { "required": ["schema"] } },
+  "oneOf": [
+    {
+      "properties": { "event": { "const": "schema" }, "source": false },
+      "required": ["schema"]
+    },
+    {
+      "properties": { "event": { "const": "source" }, "schema": false },
+      "required": ["source"]
+    },
+    {
+      "properties": { "event": { "enum": ["help", "error"] }, "source": false, "schema": false }
+    }
+  ],
   "additionalProperties": false
 }

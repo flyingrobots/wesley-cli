@@ -30,7 +30,7 @@ cargo test --locked -p wesley-cli-rust
 
 _Listing 1. Generate both modules and run the tests, including compilation and execution of the standalone parser._
 
-Omit `-o` to send Rust source to stdout. Use `--help` for usage or `--schema` for the [help and diagnostic message format](crates/wesley-cli-rust/schemas/message.json). The generator reports errors on stderr and exits unsuccessfully. Add `--human` or `--humanize` for prose.
+Without `-o`, stdout contains one JSON line with `"event":"source"`. Decode the `source` field to recover the Rust module. Use `--human` or `--humanize` for raw Rust on stdout and prose diagnostics. With `-o FILE`, the generator writes raw Rust to the file and leaves stdout empty. Errors go to stderr and cause an unsuccessful exit. Use `--help` for usage or `--schema` for the [source, help and diagnostic message format](crates/wesley-cli-rust/schemas/message.json).
 
 ### Use the module
 
@@ -46,7 +46,7 @@ Run `cargo test --locked --manifest-path crates/wesley-cli-rust/tests/native/Car
 
 Call `command.declaration(reads, writes, commands::lifecycle(), schema)` on the selected command. Supply read and write paths as slices of strings. The callback receives each versioned `ResultRef` and returns `Some(serde_json::Value)` containing its JSON Schema. Each schema must set `/properties/_schema/const` to the exact object with that result's `id` and `version`. The writer owns the `parley-vous.` namespace.
 
-For a command without canonical results, `commands::summary(record)` can replace `commands::lifecycle()` with one private `DeclaredType` and its matching schema. Missing or mismatched schemas, altered commands and summaries that replace or reuse any command’s result ID return `None`. Pass the resulting `ToolDeclaration` to `Adapter::run` or serialize it for a bridge with custom streams. The application supplies the handler and writer configuration.
+For a command without canonical results, `commands::summary(record)` can replace `commands::lifecycle()` with one private `DeclaredType` and its matching schema. Missing or mismatched schemas, altered commands and summaries that replace or reuse any command’s result ID return `None`. Pass the resulting `ToolDeclaration` to `Adapter::run` or serialize it for a bridge with custom streams. The application supplies the handler and writer configuration. The generated code checks result identity. The writer separately enforces its declaration and schema constraints.
 
 ### Check regeneration
 

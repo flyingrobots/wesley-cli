@@ -4,7 +4,7 @@ All notable changes to `wesley-cli` are documented in this file.
 
 ## Unreleased
 
-- Added `wesley-cli-rust` to generate standalone bindings for local commands. The optional `--parley-vous` mode binds command effects and versioned result schemas to native writer declarations (`flyingrobots/wesley-cli#26`).
+- Added `wesley-cli-rust` to generate standalone bindings for local commands. The generator emits a JSON source event by default. Use `--human` for raw Rust or `-o FILE` to write the module. The optional `--parley-vous` mode binds command effects and versioned result schemas to native writer declarations (`flyingrobots/wesley-cli#26`).
 
 - CI now builds and tests the workspace, with the committed `Cargo.lock`, on the Rust version the manifests declare (`rust-version`, 1.88) in a "Minimum supported Rust" job, which fails unless that toolchain is the one in use. Until now no build or test had run on the declared minimum: the main job installed 1.88.0, `rust-toolchain.toml` overrode it, and that unused install is removed (`flyingrobots/wesley-cli#23`).
 - Reworded the `wesley-cli` package description and crate documentation to say what the crate exports, the `wesley.cli.canon/v1` format identifier and the `cli/v1` profile identifier; both had called it a "semantic compiler family" (`flyingrobots/wesley-cli#21`).

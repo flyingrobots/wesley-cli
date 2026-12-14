@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use wesley_cli_rust::{Target, generate};
 
-const USAGE: &str = "Generate a Rust module on stdout or in FILE. Usage: wesley-cli-rust [--parley-vous] INPUT.graphql [-o FILE] [--human|--humanize] | --help | --schema";
+const USAGE: &str = "Emit one JSON source event on stdout. Use --human or --humanize for raw Rust on stdout, or -o FILE for raw Rust in FILE. Usage: wesley-cli-rust [--parley-vous] INPUT.graphql [-o FILE] [--human|--humanize] | --help | --schema";
 
 fn message(event: &str, text: &str) -> Value {
     json!({"event":event, "message":text,
@@ -23,7 +23,7 @@ fn discovery(help: bool, human: bool) -> io::Result<()> {
     if help {
         writeln!(stdout, "{}", message("help", USAGE))?;
     }
-    let mut line = message("schema", "Generator help and diagnostics");
+    let mut line = message("schema", "Generator source, help and diagnostics");
     line["schema"] = serde_json::from_str(include_str!("../schemas/message.json"))?;
     writeln!(stdout, "{line}")
 }
@@ -85,7 +85,13 @@ fn run(args: &[std::ffi::OsString], human: bool) -> Result<(), Box<dyn std::erro
         pending.persist(file).map_err(|error| error.error)?;
     } else {
         let mut stdout = io::stdout().lock();
-        stdout.write_all(source.as_bytes())?;
+        if human {
+            stdout.write_all(source.as_bytes())?;
+        } else {
+            let mut event = message("source", "Generated Rust module");
+            event["source"] = Value::String(source);
+            writeln!(stdout, "{event}")?;
+        }
         stdout.flush()?;
     }
     Ok(())
