@@ -59,8 +59,13 @@ fn ensure_pinned_parley_vous_package() -> &'static PathBuf {
         if let Some(override_dir) = std::env::var_os("PARLEY_VOUS_PACKAGE_DIR") {
             let pkg_dir = PathBuf::from(override_dir);
             assert!(
-                pkg_dir.join("package.json").is_file() && pkg_dir.join("dist/write.js").is_file(),
-                "PARLEY_VOUS_PACKAGE_DIR ({}) must contain built parley-vous package (package.json and dist/write.js)",
+                pkg_dir.join("package.json").is_file()
+                    && pkg_dir.join("dist/write.js").is_file()
+                    && pkg_dir.join("dist/types/write/index.d.ts").is_file()
+                    && pkg_dir
+                        .join("dist/types-secret-shapes/index.d.ts")
+                        .is_file(),
+                "PARLEY_VOUS_PACKAGE_DIR ({}) must contain built parley-vous package (package.json, dist/write.js, dist/types/write/index.d.ts, and dist/types-secret-shapes/index.d.ts)",
                 pkg_dir.display(),
             );
             return pkg_dir;
@@ -71,6 +76,10 @@ fn ensure_pinned_parley_vous_package() -> &'static PathBuf {
         let pkg_dir = checkout_dir.join("packages/parley-vous");
 
         let ready = pkg_dir.join("dist/write.js").is_file()
+            && pkg_dir.join("dist/types/write/index.d.ts").is_file()
+            && pkg_dir
+                .join("dist/types-secret-shapes/index.d.ts")
+                .is_file()
             && checkout_dir.join("node_modules").is_dir()
             && Command::new("git")
                 .args(["-C", checkout_dir.to_str().expect("utf8 path"), "rev-parse", "HEAD"])
@@ -124,9 +133,74 @@ fn ensure_pinned_parley_vous_package() -> &'static PathBuf {
                 .current_dir(staging_dir.join("packages/parley-vous")),
             "bun run build:writer in pinned parley-vous",
         );
+        run_checked(
+            Command::new(staging_dir.join("node_modules/.bin/tsc"))
+                .args([
+                    "--ignoreConfig",
+                    "--target",
+                    "ES2022",
+                    "--module",
+                    "ESNext",
+                    "--moduleResolution",
+                    "bundler",
+                    "--allowImportingTsExtensions",
+                    "--rewriteRelativeImportExtensions",
+                    "--strict",
+                    "--noUncheckedIndexedAccess",
+                    "--skipLibCheck",
+                    "--types",
+                    "bun-types",
+                    "--declaration",
+                    "--emitDeclarationOnly",
+                    "--rootDir",
+                    "src",
+                    "--outDir",
+                    "dist/types",
+                    "src/write/index.ts",
+                ])
+                .current_dir(staging_dir.join("packages/parley-vous")),
+            "tsc emit declarations for pinned parley-vous/write",
+        );
+        run_checked(
+            Command::new(staging_dir.join("node_modules/.bin/tsc"))
+                .args([
+                    "--ignoreConfig",
+                    "--target",
+                    "ES2022",
+                    "--module",
+                    "ESNext",
+                    "--moduleResolution",
+                    "bundler",
+                    "--resolveJsonModule",
+                    "--allowImportingTsExtensions",
+                    "--rewriteRelativeImportExtensions",
+                    "--strict",
+                    "--noUncheckedIndexedAccess",
+                    "--skipLibCheck",
+                    "--declaration",
+                    "--emitDeclarationOnly",
+                    "--rootDir",
+                    "src",
+                    "--outDir",
+                    "../../packages/parley-vous/dist/types-secret-shapes",
+                    "src/index.ts",
+                ])
+                .current_dir(staging_dir.join("shared/secret-shapes")),
+            "tsc emit declarations for pinned @flyingrobots/secret-shapes",
+        );
 
         if checkout_dir.exists() {
-            let _ = fs::remove_dir_all(&staging_dir);
+            if !pkg_dir.join("dist/types/write/index.d.ts").is_file()
+                || !pkg_dir
+                    .join("dist/types-secret-shapes/index.d.ts")
+                    .is_file()
+            {
+                let _ = fs::remove_dir_all(&checkout_dir);
+                fs::rename(&staging_dir, &checkout_dir)
+                    .expect("replace incomplete parley-vous cache");
+            } else {
+                let _ = fs::remove_dir_all(&staging_dir);
+            }
         } else if let Err(err) = fs::rename(&staging_dir, &checkout_dir) {
             if checkout_dir.exists() {
                 let _ = fs::remove_dir_all(&staging_dir);
@@ -143,6 +217,20 @@ fn ensure_pinned_parley_vous_package() -> &'static PathBuf {
             pkg_dir.join("dist/write.js").is_file(),
             "pinned parley-vous build did not produce {}",
             pkg_dir.join("dist/write.js").display(),
+        );
+        assert!(
+            pkg_dir.join("dist/types/write/index.d.ts").is_file(),
+            "pinned parley-vous declaration emit did not produce {}",
+            pkg_dir.join("dist/types/write/index.d.ts").display(),
+        );
+        assert!(
+            pkg_dir
+                .join("dist/types-secret-shapes/index.d.ts")
+                .is_file(),
+            "pinned secret-shapes declaration emit did not produce {}",
+            pkg_dir
+                .join("dist/types-secret-shapes/index.d.ts")
+                .display(),
         );
         pkg_dir
     })
@@ -164,18 +252,29 @@ fn install_pinned_parley_vous(dir: &Path) {
 }
 
 fn assert_strict_tsc(dir: &Path, include: &[&str]) {
+    assert_strict_tsc_with_paths(dir, include, None);
+}
+
+fn assert_strict_tsc_with_paths(dir: &Path, include: &[&str], paths: Option<Value>) {
+    let mut compiler_options = serde_json::json!({
+        "strict": true,
+        "noUncheckedIndexedAccess": true,
+        "exactOptionalPropertyTypes": true,
+        "target": "ES2022",
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "allowImportingTsExtensions": true,
+        "noEmit": true,
+        "skipLibCheck": true
+    });
+    if let Some(paths_map) = paths {
+        compiler_options
+            .as_object_mut()
+            .expect("compilerOptions object")
+            .insert("paths".to_owned(), paths_map);
+    }
     let tsconfig = serde_json::json!({
-        "compilerOptions": {
-            "strict": true,
-            "noUncheckedIndexedAccess": true,
-            "exactOptionalPropertyTypes": true,
-            "target": "ES2022",
-            "module": "NodeNext",
-            "moduleResolution": "NodeNext",
-            "allowImportingTsExtensions": true,
-            "noEmit": true,
-            "skipLibCheck": true
-        },
+        "compilerOptions": compiler_options,
         "include": include
     });
     fs::write(
@@ -727,6 +826,33 @@ try {
   }
 
   {
+    // Before `--`: --humanize renders human prose on stdout too.
+    const io = makeEnv();
+    const status = await runParleyCli(
+      ["--humanize", "install", "--root", "/tmp/ws"],
+      (run) => {
+        run.result(
+          {
+            event: "install.result",
+            kind: "install",
+            lockPath: "/tmp/ws/qw.lock",
+            manifestPath: "/tmp/ws/qw.toml",
+            ok: true,
+            root: "/tmp/ws",
+          },
+          { id: "qw.install.result", version: "1.0.0" },
+        );
+      },
+      io.opts,
+    );
+    assert.equal(status, 0);
+    assert.ok(
+      io.stdoutLines.join("").startsWith("install.result:"),
+      `--humanize must render prose on stdout, got: ${io.stdoutLines.join("")}`,
+    );
+  }
+
+  {
     // After `--`: writer-owned flag tokens are treated as ordinary positional arguments.
     const io = makeEnv();
     let handled: unknown = null;
@@ -811,6 +937,24 @@ try {
     });
   }
 
+  {
+    // Invalid argv with --human must still exit 3 and render human startup failure on stderr.
+    const io = makeEnv();
+    let handlerCalled = false;
+    const status = await runParleyCli(
+      ["--human", "unknown-cmd"],
+      () => { handlerCalled = true; },
+      io.opts,
+    );
+    assert.equal(status, 3);
+    assert.equal(handlerCalled, false);
+    assert.equal(io.stdoutLines.length, 0);
+    assert.ok(
+      io.stderrLines.join("").includes("startup.arguments_invalid"),
+      `--human invalid argv must render startup.arguments_invalid prose on stderr, got: ${io.stderrLines.join("")}`,
+    );
+  }
+
   // 8. --schema discovery must not run command handler and must emit command + schema lines.
   {
     const io = makeEnv();
@@ -825,11 +969,23 @@ try {
     assert.equal(io.stderrLines.length, 0);
     const stdoutEvents = parseJsonl(io.stdoutLines);
     assert.equal(stdoutEvents[0]?.event, "run");
-    const commands = stdoutEvents
-      .filter((e) => e.event === "command")
-      .map((e) => e.name)
-      .sort();
+    const commandLines = stdoutEvents.filter((e) => e.event === "command");
+    const commands = commandLines.map((e) => e.name).sort();
     assert.deepStrictEqual(commands, ["install", "warpspace.verify"]);
+    const installCmd = commandLines.find((e) => e.name === "install");
+    const verifyCmd = commandLines.find((e) => e.name === "warpspace.verify");
+    assert.ok(
+      Array.isArray(installCmd?.emits) &&
+        installCmd.emits.some(
+          (e: Record<string, unknown>) => e.id === "qw.install.result" && e.version === "1.0.0",
+        ),
+      "install command discovery must authorize qw.install.result@1.0.0",
+    );
+    assert.ok(
+      Array.isArray(verifyCmd?.emits) &&
+        !verifyCmd.emits.some((e: Record<string, unknown>) => e.id === "qw.install.result"),
+      "warpspace.verify command discovery must not claim qw.install.result",
+    );
     const installSchema = stdoutEvents.find(
       (e) => e.event === "schema" && e.id === "qw.install.result" && e.version === "1.0.0",
     );
@@ -884,7 +1040,10 @@ fn parley_vous_typescript_typechecks_under_strict_tsc() {
     write_bundle(&temp_dir, &bundle);
     fs::write(temp_dir.join("cli.parley.ts"), parley_ts).expect("write cli.parley.ts");
     install_pinned_parley_vous(&temp_dir);
-    assert_strict_tsc(
+    let pkg_dir = ensure_pinned_parley_vous_package();
+    let dts_path = pkg_dir.join("dist/types/write/index.d.ts");
+    let secret_shapes_dts = pkg_dir.join("dist/types-secret-shapes/index.d.ts");
+    assert_strict_tsc_with_paths(
         &temp_dir,
         &[
             "cli.types.ts",
@@ -892,6 +1051,10 @@ fn parley_vous_typescript_typechecks_under_strict_tsc() {
             "cli.schemas.ts",
             "cli.parley.ts",
         ],
+        Some(serde_json::json!({
+            "parley-vous/write": [dts_path.to_str().expect("utf8 d.ts path")],
+            "@flyingrobots/secret-shapes": [secret_shapes_dts.to_str().expect("utf8 secret-shapes d.ts path")]
+        })),
     );
     let _ = fs::remove_dir_all(&temp_dir);
 }
