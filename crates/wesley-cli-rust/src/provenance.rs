@@ -318,6 +318,25 @@ pub fn emit_to_dir(
     Ok(manifest)
 }
 
+/// Verifies offline that `out_dir` contains up-to-date, untampered Rust outputs and a matching
+/// [`RustProvenanceManifest`] for `(canon, target, metadata)` without mutating any file on disk.
+///
+/// Fails closed with [`Error::InvalidProvenance`] if `cli.provenance.json` or any listed output
+/// file is missing, malformed, stale, or tampered. Unrelated files in `out_dir` are ignored.
+///
+/// # Errors
+///
+/// Returns [`Error`] if `canon` fails validation, `metadata` contains an invalid digest, or
+/// on-disk artifacts drift from the expected deterministic output.
+pub fn check_dir(
+    _canon: &CanonV1,
+    _target: Target,
+    _out_dir: &Path,
+    _metadata: &RustProvenanceMetadata,
+) -> Result<(), Error> {
+    Err(Error::InvalidProvenance("not implemented".to_owned()))
+}
+
 fn serialize_provenance_manifest(manifest: &RustProvenanceManifest) -> Result<String, Error> {
     let mut json = serde_json::to_string_pretty(manifest)?;
     json.push('\n');

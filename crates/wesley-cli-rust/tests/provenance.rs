@@ -11,7 +11,7 @@ use wesley_cli_canon::{CanonV1, FORMAT_V1, PROFILE_V1, decode_strict_json, finge
 use wesley_cli_rust::{
     Error, PROVENANCE_MANIFEST_FILENAME, PROVENANCE_MANIFEST_VERSION, RUST_MODULE_FILENAME,
     RustProvenanceEmitter, RustProvenanceManifest, RustProvenanceMetadata, RustProvenanceModes,
-    RustProvenanceOutputEntry, Target, emit, emit_provenance_manifest,
+    RustProvenanceOutputEntry, Target, check_dir, emit, emit_provenance_manifest,
     emit_provenance_manifest_json, emit_to_dir, write_rust_outputs_atomic,
 };
 
@@ -544,4 +544,294 @@ fn emit_to_dir_preserves_modified_stale_file_and_rolls_back_on_manifest_failure(
         fs::read(rollback_dir.join("cli.rs")).expect("prior cli.rs must be restored"),
         b"// previous module\n"
     );
+}
+
+#[test]
+fn check_dir_accepts_fresh_output_and_preserves_untracked_files() {
+    let root = TempDirGuard::new("check-fresh");
+    let standalone_dir = root.path().join("standalone");
+    let canon = load_canon("canon/positive/qw.canon.json");
+    let metadata = RustProvenanceMetadata {
+        source_digest: Some(sha256_hex(b"source-fresh")),
+        l1_digest: Some(sha256_hex(b"l1-fresh")),
+        corpus_digest: Some(sha256_hex(b"corpus-fresh")),
+    };
+
+    emit_to_dir(&canon, Target::Standalone, &standalone_dir, &metadata)
+        .expect("emit fresh standalone dir");
+    // Unrelated user-owned file must not cause check_dir to fail or mutate disk.
+    fs::write(standalone_dir.join("notes.txt"), b"user notes\n").expect("write untracked file");
+    let before = collect_dir_bytes(&standalone_dir);
+
+    check_dir(&canon, Target::Standalone, &standalone_dir, &metadata)
+        .expect("fresh standalone directory must pass check_dir");
+    assert_eq!(
+        collect_dir_bytes(&standalone_dir),
+        before,
+        "check_dir must not mutate disk on success"
+    );
+
+    // ParleyVous target mode with tool.graphql canon.
+    let pv_dir = root.path().join("parley-vous");
+    let pv_canon = load_parley_vous_canon();
+    let empty_meta = RustProvenanceMetadata::default();
+    emit_to_dir(&pv_canon, Target::ParleyVous, &pv_dir, &empty_meta)
+        .expect("emit fresh parley-vous dir");
+    let pv_before = collect_dir_bytes(&pv_dir);
+
+    check_dir(&pv_canon, Target::ParleyVous, &pv_dir, &empty_meta)
+        .expect("fresh parley-vous directory must pass check_dir");
+    assert_eq!(
+        collect_dir_bytes(&pv_dir),
+        pv_before,
+        "check_dir must not mutate disk on parley-vous success"
+    );
+}
+
+#[test]
+fn check_dir_rejects_missing_manifest_and_missing_output_without_mutating_disk() {
+    let root = TempDirGuard::new("check-missing");
+    let canon = load_canon("canon/positive/qw.canon.json");
+    let metadata = RustProvenanceMetadata::default();
+
+    // 1. Missing cli.provenance.json in empty directory.
+    let empty_dir = root.path().join("empty");
+    fs::create_dir_all(&empty_dir).expect("create empty dir");
+    let before_empty = collect_dir_bytes(&empty_dir);
+    let err = check_dir(&canon, Target::Standalone, &empty_dir, &metadata)
+        .expect_err("missing manifest must fail");
+    assert!(
+        matches!(&err, Error::InvalidProvenance(msg) if msg.contains(PROVENANCE_MANIFEST_FILENAME)),
+        "expected Error::InvalidProvenance naming {PROVENANCE_MANIFEST_FILENAME}, got {err:?}"
+    );
+    assert_eq!(
+        collect_dir_bytes(&empty_dir),
+        before_empty,
+        "check_dir must not write files when manifest is missing"
+    );
+
+    // 2. Missing cli.rs listed in manifest.
+    let missing_out_dir = root.path().join("missing-output");
+    emit_to_dir(&canon, Target::Standalone, &missing_out_dir, &metadata)
+        .expect("emit before deleting cli.rs");
+    fs::remove_file(missing_out_dir.join(RUST_MODULE_FILENAME)).expect("remove cli.rs");
+    let before_missing = collect_dir_bytes(&missing_out_dir);
+
+    let err = check_dir(&canon, Target::Standalone, &missing_out_dir, &metadata)
+        .expect_err("missing output file must fail");
+    assert!(
+        matches!(&err, Error::InvalidProvenance(msg) if msg.contains(RUST_MODULE_FILENAME)),
+        "expected Error::InvalidProvenance naming {RUST_MODULE_FILENAME}, got {err:?}"
+    );
+    assert_eq!(
+        collect_dir_bytes(&missing_out_dir),
+        before_missing,
+        "check_dir must not rewrite missing output file"
+    );
+}
+
+#[test]
+fn check_dir_rejects_tampered_output_and_crlf_drift_without_mutating_disk() {
+    let root = TempDirGuard::new("check-tampered");
+    let canon = load_canon("canon/positive/qw.canon.json");
+    let metadata = RustProvenanceMetadata::default();
+
+    // 1. Tampered cli.rs content.
+    let tampered_dir = root.path().join("tampered");
+    emit_to_dir(&canon, Target::Standalone, &tampered_dir, &metadata)
+        .expect("emit before tampering");
+    let module_path = tampered_dir.join(RUST_MODULE_FILENAME);
+    let mut mutated = fs::read_to_string(&module_path).expect("read emitted cli.rs");
+    mutated.push_str("// hand-edited drift\n");
+    fs::write(&module_path, mutated.as_bytes()).expect("write tampered cli.rs");
+    let before_tampered = collect_dir_bytes(&tampered_dir);
+
+    let err = check_dir(&canon, Target::Standalone, &tampered_dir, &metadata)
+        .expect_err("tampered output must fail");
+    assert!(
+        matches!(&err, Error::InvalidProvenance(msg) if msg.contains(RUST_MODULE_FILENAME)),
+        "expected Error::InvalidProvenance naming {RUST_MODULE_FILENAME}, got {err:?}"
+    );
+    assert_eq!(
+        collect_dir_bytes(&tampered_dir),
+        before_tampered,
+        "check_dir must not overwrite tampered output"
+    );
+
+    // 2. CRLF line-ending drift on cli.rs.
+    let crlf_dir = root.path().join("crlf");
+    emit_to_dir(&canon, Target::Standalone, &crlf_dir, &metadata).expect("emit before crlf drift");
+    let crlf_path = crlf_dir.join(RUST_MODULE_FILENAME);
+    let lf_text = fs::read_to_string(&crlf_path).expect("read lf cli.rs");
+    let crlf_text = lf_text.replace('\n', "\r\n");
+    fs::write(&crlf_path, crlf_text.as_bytes()).expect("write crlf cli.rs");
+    let before_crlf = collect_dir_bytes(&crlf_dir);
+
+    let err = check_dir(&canon, Target::Standalone, &crlf_dir, &metadata)
+        .expect_err("CRLF drift on cli.rs must fail");
+    assert!(
+        matches!(&err, Error::InvalidProvenance(msg) if msg.contains(RUST_MODULE_FILENAME)),
+        "expected Error::InvalidProvenance naming {RUST_MODULE_FILENAME}, got {err:?}"
+    );
+    assert_eq!(
+        collect_dir_bytes(&crlf_dir),
+        before_crlf,
+        "check_dir must not normalize CRLF files on disk"
+    );
+}
+
+#[test]
+fn check_dir_rejects_stale_canon_mode_metadata_and_corrupt_manifest_without_mutating_disk() {
+    let root = TempDirGuard::new("check-stale");
+    let canon = load_canon("canon/positive/qw.canon.json");
+    let metadata = RustProvenanceMetadata {
+        source_digest: Some(sha256_hex(b"source-v1")),
+        l1_digest: None,
+        corpus_digest: None,
+    };
+
+    let out_dir = root.path().join("stale-canon");
+    emit_to_dir(&canon, Target::Standalone, &out_dir, &metadata).expect("emit v1 standalone");
+    let snapshot = collect_dir_bytes(&out_dir);
+
+    // 1. Stale canon (version changed -> canonFingerprint mismatch).
+    let mut updated_canon = canon.clone();
+    updated_canon.tool.version = "9.9.9".to_owned();
+    let err = check_dir(&updated_canon, Target::Standalone, &out_dir, &metadata)
+        .expect_err("stale canon must fail");
+    assert!(
+        matches!(&err, Error::InvalidProvenance(msg) if msg.contains("canonFingerprint")),
+        "expected Error::InvalidProvenance naming canonFingerprint, got {err:?}"
+    );
+    assert_eq!(collect_dir_bytes(&out_dir), snapshot);
+
+    // 2. Stale metadata (sourceDigest changed).
+    let updated_metadata = RustProvenanceMetadata {
+        source_digest: Some(sha256_hex(b"source-v2")),
+        l1_digest: None,
+        corpus_digest: None,
+    };
+    let err = check_dir(&canon, Target::Standalone, &out_dir, &updated_metadata)
+        .expect_err("stale metadata must fail");
+    assert!(
+        matches!(&err, Error::InvalidProvenance(msg) if msg.contains("sourceDigest")),
+        "expected Error::InvalidProvenance naming sourceDigest, got {err:?}"
+    );
+    assert_eq!(collect_dir_bytes(&out_dir), snapshot);
+
+    // 3. Mode mismatch (emitted Standalone, checked as ParleyVous).
+    let pv_canon = load_parley_vous_canon();
+    let mode_dir = root.path().join("mode-mismatch");
+    emit_to_dir(
+        &pv_canon,
+        Target::Standalone,
+        &mode_dir,
+        &RustProvenanceMetadata::default(),
+    )
+    .expect("emit tool.graphql as standalone");
+    let mode_snapshot = collect_dir_bytes(&mode_dir);
+    let err = check_dir(
+        &pv_canon,
+        Target::ParleyVous,
+        &mode_dir,
+        &RustProvenanceMetadata::default(),
+    )
+    .expect_err("target mode mismatch must fail");
+    assert!(
+        matches!(&err, Error::InvalidProvenance(msg) if msg.contains("parleyVous")),
+        "expected Error::InvalidProvenance naming parleyVous, got {err:?}"
+    );
+    assert_eq!(collect_dir_bytes(&mode_dir), mode_snapshot);
+
+    // 4. Corrupt cli.provenance.json.
+    let corrupt_dir = root.path().join("corrupt-manifest");
+    emit_to_dir(&canon, Target::Standalone, &corrupt_dir, &metadata).expect("emit before corrupt");
+    fs::write(corrupt_dir.join(PROVENANCE_MANIFEST_FILENAME), b"{not json")
+        .expect("corrupt manifest");
+    let corrupt_snapshot = collect_dir_bytes(&corrupt_dir);
+    let err = check_dir(&canon, Target::Standalone, &corrupt_dir, &metadata)
+        .expect_err("corrupt manifest must fail");
+    assert!(
+        matches!(&err, Error::InvalidProvenance(msg) if msg.contains(PROVENANCE_MANIFEST_FILENAME)),
+        "expected Error::InvalidProvenance naming {PROVENANCE_MANIFEST_FILENAME}, got {err:?}"
+    );
+    assert_eq!(collect_dir_bytes(&corrupt_dir), corrupt_snapshot);
+}
+
+#[test]
+fn clean_directory_repeatability_produces_byte_identical_outputs_across_modes() {
+    let root = TempDirGuard::new("repeatability");
+    let metadata = RustProvenanceMetadata {
+        source_digest: Some(sha256_hex(b"repeat-source")),
+        l1_digest: Some(sha256_hex(b"repeat-l1")),
+        corpus_digest: Some(sha256_hex(b"repeat-corpus")),
+    };
+
+    let cases = [
+        (
+            "standalone-qw",
+            load_canon("canon/positive/qw.canon.json"),
+            Target::Standalone,
+        ),
+        (
+            "standalone-tool",
+            load_parley_vous_canon(),
+            Target::Standalone,
+        ),
+        (
+            "parley-vous-tool",
+            load_parley_vous_canon(),
+            Target::ParleyVous,
+        ),
+    ];
+
+    for (label, canon, target) in &cases {
+        let dir_a = root.path().join(format!("{label}-clean-alpha-marker"));
+        let dir_b = root.path().join(format!("{label}-clean-beta-marker"));
+
+        emit_to_dir(canon, *target, &dir_a, &metadata).expect("emit into clean dir A");
+        emit_to_dir(canon, *target, &dir_b, &metadata).expect("emit into clean dir B");
+
+        let files_a = collect_dir_bytes(&dir_a);
+        let files_b = collect_dir_bytes(&dir_b);
+        assert_eq!(
+            files_a, files_b,
+            "clean-directory replay for {label} must be byte-identical"
+        );
+        assert_eq!(files_a.len(), 2);
+
+        let dir_a_str = dir_a.to_string_lossy();
+        let dir_b_str = dir_b.to_string_lossy();
+        for (name, bytes) in &files_a {
+            let text = std::str::from_utf8(bytes).expect("emitted output is valid UTF-8");
+            assert!(!text.contains('\r'), "{label}/{name} must be LF-only");
+            assert!(
+                !text.contains(dir_a_str.as_ref())
+                    && !text.contains(dir_b_str.as_ref())
+                    && !text.contains("clean-alpha-marker")
+                    && !text.contains("clean-beta-marker"),
+                "{label}/{name} must not contain absolute paths or temp directory names"
+            );
+        }
+
+        let manifest_text = std::str::from_utf8(
+            files_a
+                .get(PROVENANCE_MANIFEST_FILENAME)
+                .expect("manifest exists"),
+        )
+        .expect("manifest is UTF-8");
+        let parsed: Value = serde_json::from_str(manifest_text).expect("parse manifest JSON");
+        for key in parsed.as_object().expect("manifest is JSON object").keys() {
+            let lower = key.to_ascii_lowercase();
+            assert!(
+                !lower.contains("time") && !lower.contains("date") && !lower.contains("created"),
+                "unexpected timestamp-like field in {label} manifest: {key}"
+            );
+        }
+
+        check_dir(canon, *target, &dir_a, &metadata)
+            .expect("clean dir A must pass offline check_dir");
+        check_dir(canon, *target, &dir_b, &metadata)
+            .expect("clean dir B must pass offline check_dir");
+    }
 }

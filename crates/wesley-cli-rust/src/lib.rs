@@ -12,7 +12,7 @@ mod usage_emit;
 pub use provenance::{
     PROVENANCE_MANIFEST_FILENAME, PROVENANCE_MANIFEST_VERSION, RUST_MODULE_FILENAME,
     RustProvenanceEmitter, RustProvenanceManifest, RustProvenanceMetadata, RustProvenanceModes,
-    RustProvenanceOutputEntry, emit_provenance_manifest, emit_provenance_manifest_json,
+    RustProvenanceOutputEntry, check_dir, emit_provenance_manifest, emit_provenance_manifest_json,
     emit_to_dir, write_rust_outputs_atomic,
 };
 
