@@ -244,21 +244,17 @@ fn main() {
             let mut toks = Vec::new();
             for h in hex_tokens {
                 let hs = h.as_str().expect("hex string");
-                if hs == "00" {
-                    toks.push("a\0b".to_owned());
-                } else {
-                    let bytes: Vec<u8> = hs
-                        .as_bytes()
-                        .as_chunks::<2>()
-                        .0
-                        .iter()
-                        .map(|pair| {
-                            let s = std::str::from_utf8(pair).expect("ascii hex");
-                            u8::from_str_radix(s, 16).expect("valid hex")
-                        })
-                        .collect();
-                    toks.push(String::from_utf8(bytes).expect("utf8 hex token"));
-                }
+                let bytes: Vec<u8> = hs
+                    .as_bytes()
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| {
+                        let s = std::str::from_utf8(pair).expect("ascii hex");
+                        u8::from_str_radix(s, 16).expect("valid hex")
+                    })
+                    .collect();
+                toks.push(String::from_utf8(bytes).expect("utf8 hex token"));
             }
             let rendered: Vec<String> = toks.iter().map(|t| format!("{t:?}")).collect();
             format!("s(&[{}])", rendered.join(", "))
@@ -494,10 +490,12 @@ directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
 
 enum Option { FAST FULL }
 enum Result { OK ERR }
+enum CommandNode { ROOT LEAF }
 
 input RunArgs @cliCommand(name: "ops.run", intent: "Run ops", idempotent: true, network: false) {
   mode: Option @flag(name: "--mode")
   status: Result @flag(name: "--status")
+  node: CommandNode @flag(name: "--node")
 }
 "#;
     let ir = wesley_core::lower_schema_sdl(sdl).expect("lower sdl");

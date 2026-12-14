@@ -28,8 +28,9 @@ pub(crate) fn emit_parser_module(canon: &CanonV1) -> Result<String, Error> {
     let _ = writeln!(out, "pub const FINGERPRINT: &str = {fingerprint:?};\n");
 
     usage_emit::emit_render_usage(&mut out, canon);
+    out.push_str(PARSER_RUNTIME_PREFIX_RS);
     emit_command_tree(&mut out, canon);
-    out.push_str(PARSER_RUNTIME_RS);
+    out.push_str(PARSER_RUNTIME_BODY_RS);
 
     Ok(out)
 }
@@ -113,7 +114,7 @@ fn write_tree_node(out: &mut String, node: &TreeNode<'_>, depth: usize) {
     }
 }
 
-const PARSER_RUNTIME_RS: &str = r#"#[derive(Debug, Clone, PartialEq, Eq)]
+const PARSER_RUNTIME_PREFIX_RS: &str = r#"#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResolvedEntry {
     Control(CliAction),
     Leaf {
@@ -137,7 +138,9 @@ fn fail(
 pub fn resolve_entry(
     argv: &[::std::string::String],
 ) -> ::std::result::Result<ResolvedEntry, CliError> {
-    for (idx, tok) in argv.iter().enumerate() {
+"#;
+
+const PARSER_RUNTIME_BODY_RS: &str = r#"    for (idx, tok) in argv.iter().enumerate() {
         if tok.contains('\0') {
             return ::std::result::Result::Err(fail(
                 CliDiagnostic::InvalidToken { token_index: idx },
