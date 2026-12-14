@@ -496,7 +496,10 @@ pub fn prepare_run(argv: &[::std::string::String]) -> PreparedRun {
 
 /// Outcome of executing an invocation through `parley_vous::Adapter`.
 #[cfg(unix)]
-#[allow(clippy::large_enum_variant)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "generated StartupFailed variant carries structured CliError and StartupFailed payload"
+)]
 #[derive(::std::fmt::Debug)]
 pub enum RunOutcome {
     /// Parley-vous handled discovery (`--schema`, `--help`, `-h`) or ran the handler.

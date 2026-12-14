@@ -473,4 +473,82 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&base);
     }
+
+    #[test]
+    fn command_policy_errors_validation_accepts_bound_and_rejects_mismatched_schemas() {
+        let cmd = rich_commands::lookup("pr.wait").unwrap();
+
+        let core_error = DeclaredType {
+            id: "parley-vous.error".to_owned(),
+            version: "1.0.0".to_owned(),
+            schema: None,
+        };
+        let mut custom_schema = serde_json::Map::new();
+        custom_schema.insert("type".to_owned(), json!("object"));
+        custom_schema.insert(
+            "properties".to_owned(),
+            json!({ "_schema": { "const": { "id": "gh-wait.err", "version": "1.0.0" } } }),
+        );
+        let bound_custom_error = DeclaredType {
+            id: "gh-wait.err".to_owned(),
+            version: "1.0.0".to_owned(),
+            schema: Some(custom_schema.clone()),
+        };
+
+        // Valid: schema-less core error + identity-bound custom error.
+        let ok = cmd.declaration_with_policy(
+            rich_commands::CommandPolicy {
+                reads: &["github.api"],
+                writes: &[],
+                secrets: &["GH_TOKEN"],
+                errors: Some(vec![core_error.clone(), bound_custom_error]),
+                records: rich_commands::lifecycle(),
+            },
+            None,
+            rich_commands::parley_vous_result_schema,
+        );
+        assert!(ok.is_some());
+
+        // Invalid: schema-bearing parley-vous.* core error must fail closed.
+        let bad_core_error = DeclaredType {
+            id: "parley-vous.error".to_owned(),
+            version: "1.0.0".to_owned(),
+            schema: Some(custom_schema.clone()),
+        };
+        assert!(
+            cmd.declaration_with_policy(
+                rich_commands::CommandPolicy {
+                    reads: &[],
+                    writes: &[],
+                    secrets: &[],
+                    errors: Some(vec![bad_core_error]),
+                    records: rich_commands::lifecycle(),
+                },
+                None,
+                rich_commands::parley_vous_result_schema,
+            )
+            .is_none()
+        );
+
+        // Invalid: custom error with missing schema must fail closed.
+        let unbound_custom_error = DeclaredType {
+            id: "gh-wait.err".to_owned(),
+            version: "1.0.0".to_owned(),
+            schema: None,
+        };
+        assert!(
+            cmd.declaration_with_policy(
+                rich_commands::CommandPolicy {
+                    reads: &[],
+                    writes: &[],
+                    secrets: &[],
+                    errors: Some(vec![unbound_custom_error]),
+                    records: rich_commands::lifecycle(),
+                },
+                None,
+                rich_commands::parley_vous_result_schema,
+            )
+            .is_none()
+        );
+    }
 }
