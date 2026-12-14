@@ -42,9 +42,11 @@ Generation accepts local, single-word commands with no operands and at most one 
 
 On Unix, the native output needs `serde_json` 1 and [Parley-vous at revision e540b32](https://github.com/flyingrobots/parley-vous/tree/e540b3217ae5bfba3bd0b7ad5826879e1b471ee4) with Rust 1.100 or later. The generator itself has no Parley-vous dependency.
 
+Run `cargo test --locked --manifest-path crates/wesley-cli-rust/tests/native/Cargo.toml` to compile the generated module against the pinned adapter. The fixture uses a separate workspace so the generator keeps its Rust 1.88 minimum.
+
 Call `command.declaration(reads, writes, commands::lifecycle(), schema)` on the selected command. Supply read and write paths as slices of strings. The callback receives each versioned `ResultRef` and returns `Some(serde_json::Value)` containing its JSON Schema. Each schema must set `/properties/_schema/const` to the exact object with that result's `id` and `version`. The writer owns the `parley-vous.` namespace.
 
-For a command without canonical results, `commands::summary(record)` can replace `commands::lifecycle()` with one private `DeclaredType` and its matching schema. Missing or mismatched schemas, altered commands and attempts to replace canonical results with summaries return `None`. Pass the resulting `ToolDeclaration` to `Adapter::run` or serialize it for a bridge with custom streams. The application supplies the handler and writer configuration.
+For a command without canonical results, `commands::summary(record)` can replace `commands::lifecycle()` with one private `DeclaredType` and its matching schema. Missing or mismatched schemas, altered commands and summaries that replace or reuse any command’s result ID return `None`. Pass the resulting `ToolDeclaration` to `Adapter::run` or serialize it for a bridge with custom streams. The application supplies the handler and writer configuration.
 
 ### Check regeneration
 

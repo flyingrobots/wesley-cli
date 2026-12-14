@@ -45,7 +45,16 @@ impl Command {
             return None;
         }
         let mut emits: Vec<_> = match records.0 {
-            Some(record) if self.emits.is_empty() && bound(&record) => vec![record],
+            Some(record) if self.emits.is_empty() && bound(&record) => {
+                if COMMANDS
+                    .iter()
+                    .flat_map(|command| command.emits)
+                    .any(|result| result.id == record.id)
+                {
+                    return None;
+                }
+                vec![record]
+            }
             Some(_) => return None,
             None => ["run.bootstrap", "warning", "end"]
                 .into_iter()

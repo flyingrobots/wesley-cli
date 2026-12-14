@@ -25,6 +25,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: Test native Rust bindings with the pinned Parley-vous writer
+        run: cargo test --locked --manifest-path crates/wesley-cli-rust/tests/native/Cargo.toml
 
   msrv:
     name: Minimum supported Rust
