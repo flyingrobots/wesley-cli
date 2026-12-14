@@ -324,7 +324,7 @@ fn render_type_ref(ty: &TypeRef, type_names: &BTreeMap<&str, String>) -> Result<
     let (inner, nullable) = match ty {
         TypeRef::Scalar { name, nullable } => {
             let scalar = match name {
-                ScalarKind::String => "String",
+                ScalarKind::String => "::std::string::String",
                 ScalarKind::Int => "i32",
                 ScalarKind::Boolean => "bool",
             };
@@ -341,12 +341,12 @@ fn render_type_ref(ty: &TypeRef, type_names: &BTreeMap<&str, String>) -> Result<
         }
         TypeRef::List { element, nullable } => {
             let elem_ty = render_type_ref(element, type_names)?;
-            (format!("Vec<{elem_ty}>"), *nullable)
+            (format!("::std::vec::Vec<{elem_ty}>"), *nullable)
         }
     };
 
     if nullable {
-        Ok(format!("Option<{inner}>"))
+        Ok(format!("::std::option::Option<{inner}>"))
     } else {
         Ok(inner)
     }

@@ -635,3 +635,86 @@ fn emission_is_deterministic_across_reordered_canon() {
         "expected InstallResult struct in deterministic output:\n{out_a}"
     );
 }
+
+#[test]
+fn prelude_named_and_snake_case_result_types_compile_without_shadowing() {
+    let fixture = r#"{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "shadow",
+    "version": "1.0.0",
+    "intent": "Verify prelude qualification and non-UpperCamelCase mapping"
+  },
+  "commands": [
+    {
+      "id": "run",
+      "path": ["run"],
+      "argsType": "RunArgs",
+      "intent": "Run command",
+      "idempotent": true,
+      "network": false,
+      "positionals": [],
+      "flags": [],
+      "exclusiveGroups": [],
+      "emits": [{ "id": "shadow.out", "version": "1.0.0" }]
+    }
+  ],
+  "results": [
+    { "id": "shadow.out", "version": "1.0.0", "rootType": "Option" }
+  ],
+  "types": [
+    {
+      "kind": "OBJECT",
+      "name": "Option",
+      "fields": [
+        { "name": "label", "type": { "kind": "SCALAR", "name": "String", "nullable": true } },
+        { "name": "items", "type": { "kind": "LIST", "element": { "kind": "OBJECT", "name": "Vec", "nullable": false }, "nullable": false } },
+        { "name": "extra", "type": { "kind": "OBJECT", "name": "foo_bar", "nullable": true } },
+        { "name": "tag", "type": { "kind": "ENUM", "name": "string", "nullable": false } }
+      ]
+    },
+    {
+      "kind": "OBJECT",
+      "name": "Vec",
+      "fields": [
+        { "name": "text", "type": { "kind": "SCALAR", "name": "String", "nullable": false } }
+      ]
+    },
+    {
+      "kind": "OBJECT",
+      "name": "foo_bar",
+      "fields": [
+        { "name": "count", "type": { "kind": "SCALAR", "name": "Int", "nullable": false } }
+      ]
+    },
+    {
+      "kind": "ENUM",
+      "name": "string",
+      "values": [{ "name": "ALPHA" }]
+    }
+  ]
+}"#;
+
+    let canon = decode_strict_json(fixture).unwrap();
+    let source = emit_result_types(&canon).unwrap();
+    compile_and_run_witness(
+        &source,
+        r#"
+pub mod generated;
+
+fn main() {
+    let val = generated::Option {
+        label: Some("ok".to_owned()),
+        items: vec![generated::Vec { text: "v".to_owned() }],
+        extra: Some(generated::FooBar { count: 3 }),
+        tag: generated::String::Alpha,
+    };
+    assert_eq!(val.label.as_deref(), Some("ok"));
+    assert_eq!(val.items[0].text, "v");
+    assert_eq!(val.extra.unwrap().count, 3);
+    assert_eq!(val.tag.as_str(), "ALPHA");
+}
+"#,
+    );
+}
