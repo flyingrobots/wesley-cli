@@ -8,9 +8,41 @@
 use serde_json::Value;
 use std::{fs, process::Command};
 use tempfile::tempdir;
+use wesley_cli_canon::decode_strict_json;
+use wesley_cli_rust::{Target, emit, generate};
 
 const SDL: &str = include_str!("tool.graphql");
 const GENERATOR: &str = env!("CARGO_BIN_EXE_wesley-cli-rust");
+const QW_CANON_JSON: &str = include_str!("../../../corpus/cli-v1/canon/positive/qw.canon.json");
+const NUMERIC_AND_LIST_CANON_JSON: &str =
+    include_str!("../../../corpus/cli-v1/canon/positive/numeric-and-list.canon.json");
+
+fn compile_and_run_standalone(source: &str, program: &str) {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("generated.rs"), source).unwrap();
+    fs::write(dir.path().join("main.rs"), program).unwrap();
+    let exe = dir.path().join("run");
+    let compile = Command::new("rustc")
+        .current_dir(dir.path())
+        .args(["--edition=2024", "-Dwarnings", "main.rs", "-o"])
+        .arg(&exe)
+        .output()
+        .unwrap();
+    assert!(
+        compile.status.success(),
+        "rustc failed:\nstdout:\n{}\nstderr:\n{}\nsource:\n{}",
+        String::from_utf8_lossy(&compile.stdout),
+        String::from_utf8_lossy(&compile.stderr),
+        source
+    );
+    let run = Command::new(&exe).output().unwrap();
+    assert!(
+        run.status.success(),
+        "compiled witness failed:\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+}
 
 #[test]
 fn standalone_module_compiles_and_resolves_only_declared_invocations() {
@@ -24,46 +56,320 @@ fn standalone_module_compiles_and_resolves_only_declared_invocations() {
     fs::write(&input, &sdl).unwrap();
     let source = compare_outputs(&input, &[]);
     assert!(!source.contains("parley_vous"));
-    fs::write(dir.path().join("generated.rs"), source).unwrap();
     let ir = wesley_core::lower_schema_sdl(&sdl).unwrap();
     let canon = wesley_cli_lowering::lower_ir(&ir).unwrap();
     let fingerprint = wesley_cli_canon::fingerprint_v1(&canon).unwrap();
     let program = r#"
 pub mod generated;
 use generated::*;
+
 fn main() {
     assert_eq!((TOOL, VERSION), ("sample", "1.2.3"));
     assert_eq!(FINGERPRINT, "DIGEST");
+    assert_eq!(COMMANDS.len(), 2);
+
     let check = lookup("check").unwrap();
     assert_eq!(check.args_type, "CheckArgs");
     assert_eq!(check.intent, EXPECTED_INTENT);
-    assert!(!check.network && !check.idempotent);
+    assert!(!check.network && !check.idempotent && !check.human);
     assert_eq!(check.emits, &[ResultRef { id: "sample.check", version: "2.0.1" }]);
-    assert_eq!(parse(&["check".into()]), Some((check, false)));
-    assert!(parse(&["check".into(), "--human".into()]).is_none());
+    assert_eq!(CheckResult::RESULT_REF, check.emits[0]);
+    let result = CheckResult { ok: true };
+    assert!(result.ok);
+
     let view = lookup("view").unwrap();
-    assert!(view.emits.is_empty() && view.idempotent);
-    assert_eq!(parse(&["--humanize".into(), "view".into()]), Some((view, true)));
-    assert_eq!(parse(&["view".into(), "--human".into()]), Some((view, true)));
-    assert!(parse(&["check".into(), "view".into()]).is_none());
-    assert!(parse(&["unknown".into()]).is_none());
-    assert!(parse(&[]).is_none());
+    assert!(view.emits.is_empty() && view.idempotent && view.human);
+
+    assert!(INVOCATION_SCHEMA_JSON.contains("\"oneOf\""));
+    assert!(command_arg_schema("check").is_some());
+    assert!(command_arg_schema("view").is_some());
+    let res_schema = result_schema("sample.check", "2.0.1").unwrap();
+    assert_eq!(res_schema.root_type, "CheckResult");
+
+    assert_eq!(
+        parse(&["check".into()]),
+        Ok(CliAction::Command(CliArgs::Check(CheckArgs {})))
+    );
+    assert_eq!(
+        parse_cli(&["view".into()]),
+        Ok(CliAction::Command(CliArgs::View(ViewArgs { human: false })))
+    );
+    assert_eq!(
+        parse_cli(&["view".into(), "--human".into()]),
+        Ok(CliAction::Command(CliArgs::View(ViewArgs { human: true })))
+    );
+    assert_eq!(
+        parse_cli_os(&[std::ffi::OsString::from("check")]),
+        Ok(CliAction::Command(CliArgs::Check(CheckArgs {})))
+    );
+    assert_eq!(
+        resolve_entry(&["check".into()]),
+        Ok(ResolvedEntry::Leaf {
+            command_id: "check",
+            rest_index: 1,
+        })
+    );
+    assert!(render_usage(None).contains("sample"));
+    assert!(render_usage(Some("view")).contains("--human"));
+
+    assert_eq!(
+        parse(&["check".into(), "--human".into()])
+            .unwrap_err()
+            .diagnostic
+            .code(),
+        "cli.unknown_option"
+    );
+    assert_eq!(
+        parse(&["unknown".into()]).unwrap_err().diagnostic.code(),
+        "cli.unknown_command"
+    );
+    assert_eq!(
+        parse(&[]).unwrap_err().diagnostic.code(),
+        "cli.missing_command"
+    );
+    assert_eq!(
+        parse(&["--version".into()]),
+        Ok(CliAction::Version { version: "1.2.3" })
+    );
+    assert!(matches!(
+        parse(&["--help".into()]),
+        Ok(CliAction::Help { command: None, .. })
+    ));
 }
 "#
     .replace("DIGEST", &fingerprint)
     .replace("EXPECTED_INTENT", &format!("{intent:?}"));
-    fs::write(dir.path().join("main.rs"), program).unwrap();
-    let exe = dir.path().join("run");
-    assert!(
-        Command::new("rustc")
-            .current_dir(dir.path())
-            .args(["--edition=2024", "-Dwarnings", "main.rs", "-o"])
-            .arg(&exe)
-            .status()
-            .unwrap()
-            .success()
+    compile_and_run_standalone(&source, &program);
+}
+
+#[test]
+fn standalone_emit_qw_canon_compiles_and_runs() {
+    let canon = decode_strict_json(QW_CANON_JSON).unwrap();
+    let fingerprint = wesley_cli_canon::fingerprint_v1(&canon).unwrap();
+    let source = emit(&canon, Target::Standalone).unwrap();
+    assert!(!source.contains("parley_vous"));
+
+    let program = r#"
+pub mod generated;
+use generated::*;
+
+fn main() {
+    assert_eq!((TOOL, VERSION), ("qw", "1.0.0"));
+    assert_eq!(FINGERPRINT, "DIGEST");
+    assert_eq!(COMMANDS.len(), 2);
+
+    let install = lookup("install").unwrap();
+    assert!(install.network && !install.idempotent && !install.human);
+    assert_eq!(install.emits, &[InstallResult::RESULT_REF]);
+
+    let verify = lookup("warpspace.verify").unwrap();
+    assert!(!verify.network && verify.idempotent && !verify.human);
+    assert!(verify.emits.is_empty());
+
+    assert_eq!(
+        parse(&[
+            "warpspace".into(),
+            "verify".into(),
+            "--mode".into(),
+            "FULL".into(),
+            "rootA".into(),
+            "rootB".into(),
+        ]),
+        Ok(CliAction::Command(CliArgs::WarpspaceVerify(VerifyArgs {
+            roots: vec!["rootA".into(), "rootB".into()],
+            mode: VerifyMode::Full,
+        })))
     );
-    assert!(Command::new(exe).status().unwrap().success());
+
+    let excl_err = parse(&[
+        "install".into(),
+        "--manifest".into(),
+        "a.toml".into(),
+        "b.toml".into(),
+    ])
+    .unwrap_err();
+    assert_eq!(excl_err.diagnostic.code(), "cli.mutually_exclusive");
+
+    let res = InstallResult {
+        kind: "ok".into(),
+        lock_path: "qw.lock".into(),
+        manifest_path: "qw.toml".into(),
+        ok: true,
+        root: ".".into(),
+    };
+    assert!(res.ok);
+
+    assert!(INVOCATION_SCHEMA_JSON.contains("\"oneOf\""));
+    assert!(command_arg_schema("install").is_some());
+    assert!(command_arg_schema("warpspace.verify").is_some());
+    assert!(result_schema("qw.install.result", "1.0.0").is_some());
+}
+"#
+    .replace("DIGEST", &fingerprint);
+
+    compile_and_run_standalone(&source, &program);
+}
+
+#[test]
+fn standalone_emit_numeric_and_list_canon_compiles_and_runs() {
+    let canon = decode_strict_json(NUMERIC_AND_LIST_CANON_JSON).unwrap();
+    let source = emit(&canon, Target::Standalone).unwrap();
+
+    let program = r#"
+pub mod generated;
+use generated::*;
+
+fn main() {
+    assert_eq!((TOOL, VERSION), ("numtool", "0.1.0"));
+    assert_eq!(
+        parse(&[
+            "calc".into(),
+            "-42".into(),
+            "-t".into(),
+            "alpha".into(),
+            "--tag=beta".into(),
+            "extra1".into(),
+        ]),
+        Ok(CliAction::Command(CliArgs::Calc(CalcArgs {
+            value: -42,
+            extra: vec!["extra1".into()],
+            max: i32::MAX,
+            min: i32::MIN,
+            tags: vec!["alpha".into(), "beta".into()],
+        })))
+    );
+    assert!(command_arg_schema("calc").is_some());
+    assert!(RESULT_SCHEMAS.is_empty());
+}
+"#;
+
+    compile_and_run_standalone(&source, program);
+}
+
+#[test]
+fn standalone_generate_network_multiword_and_shared_enum_compiles_and_runs() {
+    let sdl = r#"
+schema @cliTool(name: "syncer", version: "2.1.0", intent: "Sync remote workspaces") {
+  query: Query
+}
+type Query { version: String! }
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(
+  name: String!
+  intent: String!
+  idempotent: Boolean!
+  network: Boolean!
+  emits: [String!]! = []
+) on INPUT_OBJECT
+directive @pos(index: Int!, rest: Boolean = false) on INPUT_FIELD_DEFINITION
+directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
+directive @cliResult(id: String!, version: String!) on OBJECT
+
+enum SyncMode {
+  SAFE
+  FORCE
+}
+
+input SyncPushArgs @cliCommand(
+  name: "sync.push"
+  intent: "Push local files to remote"
+  idempotent: false
+  network: true
+  emits: ["SyncReport"]
+) {
+  remote: String! @pos(index: 0)
+  paths: [String!]! @pos(index: 1, rest: true)
+  mode: SyncMode! = SAFE @flag(name: "--mode", short: "-m")
+  limit: Int! = 10 @flag(name: "--limit")
+}
+
+type SyncReport @cliResult(id: "syncer.push.report", version: "1.0.0") {
+  mode: SyncMode!
+  pushed: Int!
+}
+"#;
+
+    let source = generate(sdl, Target::Standalone).unwrap();
+    let program = r#"
+pub mod generated;
+use generated::*;
+
+fn main() {
+    let cmd = lookup("sync.push").unwrap();
+    assert!(cmd.network && !cmd.idempotent && !cmd.human);
+    assert_eq!(cmd.emits, &[SyncReport::RESULT_REF]);
+
+    let action = parse(&[
+        "sync".into(),
+        "push".into(),
+        "origin".into(),
+        "a.txt".into(),
+        "b.txt".into(),
+        "-m".into(),
+        "FORCE".into(),
+        "--limit=5".into(),
+    ])
+    .unwrap();
+    let CliAction::Command(CliArgs::SyncPush(args)) = action else {
+        panic!("expected SyncPush command");
+    };
+    assert_eq!(args.remote, "origin");
+    assert_eq!(args.paths, vec!["a.txt", "b.txt"]);
+    assert_eq!(args.mode, SyncMode::Force);
+    assert_eq!(args.limit, 5);
+
+    // Shared enum is usable identically across args and result structs.
+    let report = SyncReport {
+        mode: args.mode,
+        pushed: 2,
+    };
+    assert_eq!(report.mode.as_str(), "FORCE");
+    assert_eq!(SyncMode::parse("SAFE"), Some(SyncMode::Safe));
+    assert!(result_schema("syncer.push.report", "1.0.0").is_some());
+}
+"#;
+
+    compile_and_run_standalone(&source, program);
+}
+
+#[test]
+fn standalone_rejects_invalid_canon_and_colliding_identifiers() {
+    let mut invalid = decode_strict_json(QW_CANON_JSON).unwrap();
+    invalid.tool.version = "not-semver".to_owned();
+    assert!(emit(&invalid, Target::Standalone).is_err());
+
+    let colliding_sdl = r#"
+schema @cliTool(name: "bad", version: "1.0.0", intent: "Collision test") {
+  query: Query
+}
+type Query { version: String! }
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(
+  name: String!
+  intent: String!
+  idempotent: Boolean!
+  network: Boolean!
+  emits: [String!]! = []
+) on INPUT_OBJECT
+directive @cliResult(id: String!, version: String!) on OBJECT
+
+input CheckArgs @cliCommand(
+  name: "check"
+  intent: "Check"
+  idempotent: true
+  network: false
+  emits: ["ResultSchemaEntry"]
+)
+
+type ResultSchemaEntry @cliResult(id: "bad.entry", version: "1.0.0") {
+  ok: Boolean!
+}
+"#;
+    let err = generate(colliding_sdl, Target::Standalone).unwrap_err();
+    assert!(
+        err.to_string().contains("invalid Rust identifier"),
+        "expected invalid Rust identifier error, got: {err}"
+    );
 }
 
 #[test]
@@ -113,13 +419,14 @@ fn assert_raw(input: &std::path::Path, options: &[&str], flag: &str, source: &st
     assert_eq!(raw.stdout, source.as_bytes());
 }
 
-fn refuses(input: &str, message: &str) {
+fn refuses(input: &str, options: &[&str], message: &str) {
     let dir = tempdir().unwrap();
     let sdl = dir.path().join("tool.graphql");
     let file = dir.path().join("output.rs");
     fs::write(&sdl, input).unwrap();
     fs::write(&file, "prior").unwrap();
     let output = Command::new(GENERATOR)
+        .args(options)
         .arg(sdl)
         .arg("-o")
         .arg(&file)
@@ -162,15 +469,23 @@ fn help_describes_the_native_option_and_declares_its_schema() {
 
 #[test]
 fn malformed_input_preserves_the_old_file() {
-    refuses("schema {", "invalid Wesley");
+    refuses("schema {", &[], "invalid Wesley");
 }
 
 #[test]
-fn network_commands_are_unsupported() {
-    refuses(&SDL.replace("network: false", "network: true"), "network");
+fn parley_vous_network_commands_are_unsupported() {
+    refuses(
+        &SDL.replace("network: false", "network: true"),
+        &["--parley-vous"],
+        "network",
+    );
 }
 
 #[test]
-fn undeclared_switch_semantics_are_unsupported() {
-    refuses(&SDL.replace("--human", "--other"), "flag");
+fn parley_vous_undeclared_switch_semantics_are_unsupported() {
+    refuses(
+        &SDL.replace("--human", "--other"),
+        &["--parley-vous"],
+        "flag",
+    );
 }
