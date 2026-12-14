@@ -892,8 +892,11 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "wesley-cli-canon",
+ "wesley-cli-rust",
  "wesley-cli-schema",
+ "wesley-cli-typescript",
 ]
 
 [[package]]
