@@ -64,5 +64,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let rich = generate(RICH_SDL, Target::ParleyVous)?;
     std::fs::write(out.join("rich_bindings.rs"), rich)?;
+
+    let rich_standalone = generate(RICH_SDL, Target::Standalone)?;
+    // Strip the crate/module-level inner attribute so `include!` inside `pub mod` compiles.
+    let rich_standalone = rich_standalone
+        .lines()
+        .filter(|line| !line.starts_with("#!["))
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(out.join("rich_standalone_bindings.rs"), rich_standalone)?;
     Ok(())
 }
