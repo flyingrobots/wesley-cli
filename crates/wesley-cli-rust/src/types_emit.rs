@@ -15,6 +15,7 @@ const BUILTIN_EXPORTS: &[&str] = &[
     "CliDiagnostic",
     "CliError",
     "ParseResult",
+    "ResolvedEntry",
     "Command",
     "ResultRef",
 ];

@@ -110,21 +110,21 @@ fn main() {
         };
         checks.push_str(&format!(
             "    {{\n        let text = render_usage({arg});\n\
-             \x20       assert!(!text.is_empty(), \"usage for {id:?} must not be empty\");\n\
-             \x20       assert!(!text.contains('\\r'), \"usage for {id:?} must use LF line endings\");\n\
-             \x20       assert!(!text.contains('\\x1b'), \"usage for {id:?} must not contain ANSI escapes\");\n\
-             \x20       assert!(text.contains({intent:?}), \"usage for {id:?} must include intent\");\n"
+             \x20       assert!(!text.is_empty(), \"usage for '{id}' must not be empty\");\n\
+             \x20       assert!(!text.contains('\\r'), \"usage for '{id}' must use LF line endings\");\n\
+             \x20       assert!(!text.contains('\\x1b'), \"usage for '{id}' must not contain ANSI escapes\");\n\
+             \x20       assert!(text.contains({intent:?}), \"usage for '{id}' must include intent\");\n"
         ));
         if let Some(desc) = node.get("description").and_then(Value::as_str) {
             checks.push_str(&format!(
-                "        assert!(text.contains({desc:?}), \"usage for {id:?} must include description\");\n"
+                "        assert!(text.contains({desc:?}), \"usage for '{id}' must include description\");\n"
             ));
         }
         if let Some(subs) = node.get("subcommands").and_then(Value::as_array) {
             for sub in subs {
                 let s = sub.as_str().expect("subcommand string");
                 checks.push_str(&format!(
-                    "        assert!(text.contains({s:?}), \"usage for {id:?} must include subcommand {s}\");\n"
+                    "        assert!(text.contains({s:?}), \"usage for '{id}' must include subcommand {s}\");\n"
                 ));
             }
         }
@@ -135,7 +135,7 @@ fn main() {
                     .and_then(Value::as_str)
                     .expect("positional name");
                 checks.push_str(&format!(
-                    "        assert!(text.contains({name:?}), \"usage for {id:?} must include positional {name}\");\n"
+                    "        assert!(text.contains({name:?}), \"usage for '{id}' must include positional {name}\");\n"
                 ));
             }
         }
@@ -143,11 +143,11 @@ fn main() {
             for flag in flags {
                 let long = flag.get("long").and_then(Value::as_str).expect("flag long");
                 checks.push_str(&format!(
-                    "        assert!(text.contains({long:?}), \"usage for {id:?} must include flag {long}\");\n"
+                    "        assert!(text.contains({long:?}), \"usage for '{id}' must include flag {long}\");\n"
                 ));
                 if let Some(short) = flag.get("short").and_then(Value::as_str) {
                     checks.push_str(&format!(
-                        "        assert!(text.contains({short:?}), \"usage for {id:?} must include short {short}\");\n"
+                        "        assert!(text.contains({short:?}), \"usage for '{id}' must include short {short}\");\n"
                     ));
                 }
             }
@@ -159,13 +159,13 @@ fn main() {
                     .and_then(Value::as_str)
                     .expect("group name");
                 checks.push_str(&format!(
-                    "        assert!(text.contains({gname:?}), \"usage for {id:?} must include exclusive group {gname}\");\n"
+                    "        assert!(text.contains({gname:?}), \"usage for '{id}' must include exclusive group {gname}\");\n"
                 ));
                 if let Some(members) = grp.get("members").and_then(Value::as_array) {
                     for member in members {
                         let m = member.as_str().expect("member string");
                         checks.push_str(&format!(
-                            "        assert!(text.contains({m:?}), \"usage for {id:?} must include group member {m}\");\n"
+                            "        assert!(text.contains({m:?}), \"usage for '{id}' must include group member {m}\");\n"
                         ));
                     }
                 }
