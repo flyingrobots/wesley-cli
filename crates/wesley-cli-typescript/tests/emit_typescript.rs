@@ -4,10 +4,14 @@ use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use wesley_cli_canon::{CanonV1, decode_strict_json};
 use wesley_cli_typescript::{
     TypeScriptBundle, TypeScriptEmitOptions, emit_typescript, emit_typescript_with_options,
 };
+
+const PARLEY_VOUS_REPO: &str = "https://github.com/flyingrobots/parley-vous.git";
+const PARLEY_VOUS_REV: &str = "e540b3217ae5bfba3bd0b7ad5826879e1b471ee4";
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -36,171 +40,241 @@ fn write_bundle(dir: &Path, bundle: &TypeScriptBundle) {
     fs::write(dir.join("cli.schemas.ts"), &bundle.schemas_ts).expect("write cli.schemas.ts");
 }
 
-fn install_mock_parley_vous(dir: &Path) {
-    // Install a faithful local test double of the pinned `parley-vous/write` public API
-    // so `tsc`, `bun`, and `node` can typecheck and execute the integration witness deterministically.
-    let pkg_dir = dir.join("node_modules/parley-vous");
-    fs::create_dir_all(&pkg_dir).expect("create mock parley-vous dir");
-    fs::write(
-        pkg_dir.join("package.json"),
-        r#"{
-  "name": "parley-vous",
-  "version": "0.1.0",
-  "type": "module",
-  "exports": {
-    "./write": {
-      "types": "./write.d.ts",
-      "default": "./write.mjs"
-    }
-  }
-}
-"#,
-    )
-    .expect("write mock parley-vous package.json");
-    fs::write(
-        pkg_dir.join("write.d.ts"),
-        r#"export interface Effects {
-  reads: string[];
-  writes: string[];
-  network: boolean;
-  idempotent: boolean;
-}
-export interface SchemaRef {
-  readonly id: string;
-  readonly version: string;
-}
-export interface EmittedType extends SchemaRef {
-  readonly schema?: Record<string, unknown>;
-}
-export interface CommandSpec {
-  readonly intent: string;
-  readonly effects: Effects;
-  readonly secrets?: readonly string[];
-  readonly emits: readonly EmittedType[];
-  readonly errors?: readonly EmittedType[];
-}
-export interface ToolSpec {
-  readonly name: string;
-  readonly version: string;
-  readonly commands: Readonly<Record<string, CommandSpec>>;
-  readonly retention: { readonly count: number };
-}
-export interface Sink {
-  write(line: string): void;
-}
-export interface Run {
-  readonly id: string;
-  readonly command: string;
-}
-export interface MainOptions {
-  cwd?: string;
-  env?: Record<string, string | undefined>;
-  home?: string;
-  stdout?: Sink;
-  stderr?: Sink;
-  resolved?: (args: string[], command: string) => Record<string, unknown> | Promise<Record<string, unknown>>;
-}
-export type Handler = (run: Run, args: string[]) => void | Promise<void>;
-export function defineTool(spec: ToolSpec): ToolSpec;
-export function main(
-  spec: ToolSpec,
-  argv: readonly string[],
-  handler: Handler,
-  opts?: MainOptions,
-): Promise<number>;
-"#,
-    )
-    .expect("write mock parley-vous write.d.ts");
-    fs::write(
-        pkg_dir.join("write.mjs"),
-        r#"export function defineTool(spec) {
-  if (!spec.name) throw new TypeError("tool name is never empty");
-  if (!spec.version) throw new TypeError("tool version is never empty");
-  if (!Object.keys(spec.commands).length) throw new TypeError("a tool has at least one command");
-  if (!Number.isInteger(spec.retention?.count) || spec.retention.count < 1) {
-    throw new TypeError("retention.count must be a positive integer (spec §5.1)");
-  }
-  for (const [name, c] of Object.entries(spec.commands)) {
-    if (!c.intent) throw new TypeError(`command ${name} needs an intent`);
-    for (const e of c.emits) {
-      if (!e.id || !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(e.version)) {
-        throw new TypeError(`command ${name} emits an invalid type ${e.id}@${e.version}`);
-      }
-    }
-  }
-  return spec;
-}
-
-const OWN_FLAGS = new Set(["--human", "--humanize", "--dry-run", "--schema", "--help", "-h"]);
-
-export async function main(spec, argv, handler, opts = {}) {
-  const events = globalThis.__parleyTrace ?? [];
-  events.push(`main:${argv.slice(1).join(" ")}`);
-  const rawArgs = argv.slice(1);
-  const dash = rawArgs.indexOf("--");
-  const own = dash === -1 ? rawArgs : rawArgs.slice(0, dash);
-  const after = dash === -1 ? [] : rawArgs.slice(dash + 1);
-  const discovery = own.includes("--schema") ? "schema" : own.includes("--help") || own.includes("-h") ? "help" : null;
-  const args = own.filter((a) => !OWN_FLAGS.has(a));
-  const names = Object.keys(spec.commands);
-  const named = args.length > 0 && Object.hasOwn(spec.commands, args[0]);
-  const commandName = named ? args[0] : names.length === 1 ? names[0] : undefined;
-  const rest = [...(named ? args.slice(1) : args), ...after];
-
-  if (!commandName && discovery === null) {
-    opts.stderr?.write(JSON.stringify({ event: "startup.failed", code: "startup.unknown_command" }) + "\n");
-    return 3;
-  }
-
-  try {
-    const resolved = discovery
-      ? { discovery, command: commandName }
-      : await (opts.resolved ?? ((a, c) => ({ command: c, args: a })))(rest, commandName);
-    events.push(`resolved:${JSON.stringify(resolved)}`);
-  } catch (e) {
-    const err = e instanceof Error ? e : new Error(String(e));
-    opts.stderr?.write(
-      JSON.stringify({
-        event: "startup.failed",
-        seq: 0,
-        tool: spec.name,
-        v: spec.version,
-        code: "startup.arguments_invalid",
-        problem: `the arguments could not be interpreted: ${err.message || err.name}`,
-        remedy: "fix the arguments; see the command's --help",
-      }) + "\n",
+fn run_checked(cmd: &mut Command, context: &str) {
+    let out = cmd
+        .output()
+        .unwrap_or_else(|err| panic!("failed to spawn {context}: {err}"));
+    assert!(
+        out.status.success(),
+        "{context} failed (status={:?}):\nstdout:\n{}\nstderr:\n{}",
+        out.status,
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
     );
-    return 3;
-  }
-
-  if (discovery) {
-    events.push(`discovery:${discovery}`);
-    opts.stdout?.write(JSON.stringify({ event: "command", discovery }) + "\n");
-    return 0;
-  }
-
-  events.push(`handler:${commandName}`);
-  await handler({ id: "01TEST", command: commandName }, rest);
-  return 0;
 }
-"#,
-    )
-    .expect("write mock parley-vous write.mjs");
+
+fn ensure_pinned_parley_vous_package() -> &'static PathBuf {
+    static PKG_DIR: OnceLock<PathBuf> = OnceLock::new();
+    PKG_DIR.get_or_init(|| {
+        if let Some(override_dir) = std::env::var_os("PARLEY_VOUS_PACKAGE_DIR") {
+            let pkg_dir = PathBuf::from(override_dir);
+            assert!(
+                pkg_dir.join("package.json").is_file()
+                    && pkg_dir.join("dist/write.js").is_file()
+                    && pkg_dir.join("dist/types/write/index.d.ts").is_file()
+                    && pkg_dir
+                        .join("dist/types-secret-shapes/index.d.ts")
+                        .is_file(),
+                "PARLEY_VOUS_PACKAGE_DIR ({}) must contain built parley-vous package (package.json, dist/write.js, dist/types/write/index.d.ts, and dist/types-secret-shapes/index.d.ts)",
+                pkg_dir.display(),
+            );
+            return pkg_dir;
+        }
+
+        let cache_root = repo_root().join("target/parley-vous-pinned");
+        let checkout_dir = cache_root.join(PARLEY_VOUS_REV);
+        let pkg_dir = checkout_dir.join("packages/parley-vous");
+
+        let ready = pkg_dir.join("dist/write.js").is_file()
+            && pkg_dir.join("dist/types/write/index.d.ts").is_file()
+            && pkg_dir
+                .join("dist/types-secret-shapes/index.d.ts")
+                .is_file()
+            && checkout_dir.join("node_modules").is_dir()
+            && Command::new("git")
+                .args(["-C", checkout_dir.to_str().expect("utf8 path"), "rev-parse", "HEAD"])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == PARLEY_VOUS_REV);
+
+        if ready {
+            return pkg_dir;
+        }
+
+        fs::create_dir_all(&cache_root).expect("create parley-vous cache root");
+        let staging_dir = cache_root.join(format!(".tmp-{PARLEY_VOUS_REV}-{}", std::process::id()));
+        if staging_dir.exists() {
+            fs::remove_dir_all(&staging_dir).expect("clean stale parley-vous staging dir");
+        }
+        fs::create_dir_all(&staging_dir).expect("create parley-vous staging dir");
+
+        run_checked(
+            Command::new("git").arg("init").current_dir(&staging_dir),
+            "git init parley-vous",
+        );
+        run_checked(
+            Command::new("git")
+                .args(["remote", "add", "origin", PARLEY_VOUS_REPO])
+                .current_dir(&staging_dir),
+            "git remote add parley-vous",
+        );
+        run_checked(
+            Command::new("git")
+                .args(["fetch", "--depth", "1", "origin", PARLEY_VOUS_REV])
+                .current_dir(&staging_dir),
+            "git fetch pinned parley-vous",
+        );
+        run_checked(
+            Command::new("git")
+                .args(["checkout", "--detach", "FETCH_HEAD"])
+                .current_dir(&staging_dir),
+            "git checkout pinned parley-vous",
+        );
+        run_checked(
+            Command::new("bun")
+                .args(["install", "--frozen-lockfile"])
+                .current_dir(&staging_dir),
+            "bun install pinned parley-vous",
+        );
+        run_checked(
+            Command::new("bun")
+                .args(["run", "build:writer"])
+                .current_dir(staging_dir.join("packages/parley-vous")),
+            "bun run build:writer in pinned parley-vous",
+        );
+        run_checked(
+            Command::new(staging_dir.join("node_modules/.bin/tsc"))
+                .args([
+                    "--ignoreConfig",
+                    "--target",
+                    "ES2022",
+                    "--module",
+                    "ESNext",
+                    "--moduleResolution",
+                    "bundler",
+                    "--allowImportingTsExtensions",
+                    "--rewriteRelativeImportExtensions",
+                    "--strict",
+                    "--noUncheckedIndexedAccess",
+                    "--skipLibCheck",
+                    "--types",
+                    "bun-types",
+                    "--declaration",
+                    "--emitDeclarationOnly",
+                    "--rootDir",
+                    "src",
+                    "--outDir",
+                    "dist/types",
+                    "src/write/index.ts",
+                ])
+                .current_dir(staging_dir.join("packages/parley-vous")),
+            "tsc emit declarations for pinned parley-vous/write",
+        );
+        run_checked(
+            Command::new(staging_dir.join("node_modules/.bin/tsc"))
+                .args([
+                    "--ignoreConfig",
+                    "--target",
+                    "ES2022",
+                    "--module",
+                    "ESNext",
+                    "--moduleResolution",
+                    "bundler",
+                    "--resolveJsonModule",
+                    "--allowImportingTsExtensions",
+                    "--rewriteRelativeImportExtensions",
+                    "--strict",
+                    "--noUncheckedIndexedAccess",
+                    "--skipLibCheck",
+                    "--declaration",
+                    "--emitDeclarationOnly",
+                    "--rootDir",
+                    "src",
+                    "--outDir",
+                    "../../packages/parley-vous/dist/types-secret-shapes",
+                    "src/index.ts",
+                ])
+                .current_dir(staging_dir.join("shared/secret-shapes")),
+            "tsc emit declarations for pinned @flyingrobots/secret-shapes",
+        );
+
+        if checkout_dir.exists() {
+            if !pkg_dir.join("dist/types/write/index.d.ts").is_file()
+                || !pkg_dir
+                    .join("dist/types-secret-shapes/index.d.ts")
+                    .is_file()
+            {
+                let _ = fs::remove_dir_all(&checkout_dir);
+                fs::rename(&staging_dir, &checkout_dir)
+                    .expect("replace incomplete parley-vous cache");
+            } else {
+                let _ = fs::remove_dir_all(&staging_dir);
+            }
+        } else if let Err(err) = fs::rename(&staging_dir, &checkout_dir) {
+            if checkout_dir.exists() {
+                let _ = fs::remove_dir_all(&staging_dir);
+            } else {
+                panic!(
+                    "failed to move pinned parley-vous staging dir {} -> {}: {err}",
+                    staging_dir.display(),
+                    checkout_dir.display(),
+                );
+            }
+        }
+
+        assert!(
+            pkg_dir.join("dist/write.js").is_file(),
+            "pinned parley-vous build did not produce {}",
+            pkg_dir.join("dist/write.js").display(),
+        );
+        assert!(
+            pkg_dir.join("dist/types/write/index.d.ts").is_file(),
+            "pinned parley-vous declaration emit did not produce {}",
+            pkg_dir.join("dist/types/write/index.d.ts").display(),
+        );
+        assert!(
+            pkg_dir
+                .join("dist/types-secret-shapes/index.d.ts")
+                .is_file(),
+            "pinned secret-shapes declaration emit did not produce {}",
+            pkg_dir
+                .join("dist/types-secret-shapes/index.d.ts")
+                .display(),
+        );
+        pkg_dir
+    })
+}
+
+fn install_pinned_parley_vous(dir: &Path) {
+    let pkg_dir = ensure_pinned_parley_vous_package();
+    let node_modules = dir.join("node_modules");
+    fs::create_dir_all(&node_modules).expect("create node_modules dir");
+    let link_path = node_modules.join("parley-vous");
+    if link_path.exists() || link_path.symlink_metadata().is_ok() {
+        let _ = fs::remove_file(&link_path);
+        let _ = fs::remove_dir_all(&link_path);
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(pkg_dir, &link_path).expect("symlink pinned parley-vous");
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(pkg_dir, &link_path).expect("symlink pinned parley-vous");
 }
 
 fn assert_strict_tsc(dir: &Path, include: &[&str]) {
+    assert_strict_tsc_with_paths(dir, include, None);
+}
+
+fn assert_strict_tsc_with_paths(dir: &Path, include: &[&str], paths: Option<Value>) {
+    let mut compiler_options = serde_json::json!({
+        "strict": true,
+        "noUncheckedIndexedAccess": true,
+        "exactOptionalPropertyTypes": true,
+        "target": "ES2022",
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "allowImportingTsExtensions": true,
+        "noEmit": true,
+        "skipLibCheck": true
+    });
+    if let Some(paths_map) = paths {
+        compiler_options
+            .as_object_mut()
+            .expect("compilerOptions object")
+            .insert("paths".to_owned(), paths_map);
+    }
     let tsconfig = serde_json::json!({
-        "compilerOptions": {
-            "strict": true,
-            "noUncheckedIndexedAccess": true,
-            "exactOptionalPropertyTypes": true,
-            "target": "ES2022",
-            "module": "NodeNext",
-            "moduleResolution": "NodeNext",
-            "allowImportingTsExtensions": true,
-            "noEmit": true,
-            "skipLibCheck": true
-        },
+        "compilerOptions": compiler_options,
         "include": include
     });
     fs::write(
@@ -209,24 +283,32 @@ fn assert_strict_tsc(dir: &Path, include: &[&str]) {
     )
     .expect("write tsconfig.json");
 
-    let direct_tsc = Command::new("tsc")
-        .args(["--project", "tsconfig.json"])
-        .current_dir(dir)
-        .output();
-
-    let out = match direct_tsc {
-        Ok(out) => out,
-        Err(_) => Command::new("bunx")
-            .args([
-                "--package",
-                "typescript",
-                "tsc",
-                "--project",
-                "tsconfig.json",
-            ])
+    let local_tsc = repo_root().join("node_modules/.bin/tsc");
+    let out = if local_tsc.is_file() {
+        Command::new(&local_tsc)
+            .args(["--project", "tsconfig.json"])
             .current_dir(dir)
             .output()
-            .expect("run tsc via bunx"),
+            .expect("run local node_modules/.bin/tsc")
+    } else {
+        match Command::new("tsc")
+            .args(["--project", "tsconfig.json"])
+            .current_dir(dir)
+            .output()
+        {
+            Ok(out) => out,
+            Err(_) => Command::new("bunx")
+                .args([
+                    "--package",
+                    "typescript",
+                    "tsc",
+                    "--project",
+                    "tsconfig.json",
+                ])
+                .current_dir(dir)
+                .output()
+                .expect("run tsc via bunx"),
+        }
     };
 
     assert!(
@@ -579,9 +661,12 @@ fn parley_vous_adapter_integration_witness() {
     fs::create_dir_all(&temp_dir).expect("create temp dir");
     write_bundle(&temp_dir, &bundle);
     fs::write(temp_dir.join("cli.parley.ts"), parley_ts).expect("write cli.parley.ts");
-    install_mock_parley_vous(&temp_dir);
+    install_pinned_parley_vous(&temp_dir);
 
     let script = r#"import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parleyTool, runParleyCli } from "./cli.parley.ts";
 import { renderUsage } from "./cli.parser.ts";
 
@@ -598,117 +683,319 @@ assert.deepStrictEqual(
   [],
 );
 
-const makeIO = () => {
+const sandboxRoot = mkdtempSync(join(tmpdir(), "wesley-parley-sandbox-"));
+let sandboxCounter = 0;
+
+const makeEnv = () => {
+  const dir = mkdtempSync(join(sandboxRoot, `case-${++sandboxCounter}-`));
   const stdoutLines: string[] = [];
   const stderrLines: string[] = [];
   return {
+    dir,
     stdoutLines,
     stderrLines,
-    stdout: { write(line: string) { stdoutLines.push(line); } },
-    stderr: { write(line: string) { stderrLines.push(line); } },
+    opts: {
+      cwd: dir,
+      home: dir,
+      env: {},
+      history: null as null,
+      stdout: { write(line: string) { stdoutLines.push(line); } },
+      stderr: { write(line: string) { stderrLines.push(line); } },
+    },
   };
 };
 
-// 2. Valid multi-segment command invocation: call order & typed invocation.
-{
-  const trace: string[] = [];
-  (globalThis as Record<string, unknown>).__parleyTrace = trace;
-  const io = makeIO();
-  let handled: unknown = null;
-  const status = await runParleyCli(
-    ["warpspace", "verify", "--mode", "FULL", "/tmp/ws"],
-    (_run, invocation) => {
-      trace.push(`app:${invocation.command}`);
-      handled = invocation;
-    },
-    io,
-  );
-  assert.equal(status, 0);
-  assert.deepStrictEqual(handled, {
-    command: "warpspace.verify",
-    args: { mode: "FULL", roots: ["/tmp/ws"] },
-  });
-  assert.equal(trace.length, 4);
-  assert.ok(trace[0]!.startsWith("main:warpspace.verify"));
-  assert.ok(trace[1]!.startsWith("resolved:"));
-  assert.equal(trace[2], "handler:warpspace.verify");
-  assert.equal(trace[3], "app:warpspace.verify");
-}
+const parseJsonl = (chunks: string[]) =>
+  chunks
+    .join("")
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
 
-// 3. Help short-circuit (root, branch, leaf) without running command handler.
-for (const [argv, expectedNode] of [
-  [["--help"], undefined],
-  [["warpspace", "--help"], "warpspace"],
-  [["install", "-h"], "install"],
-] as const) {
-  const trace: string[] = [];
-  (globalThis as Record<string, unknown>).__parleyTrace = trace;
-  const io = makeIO();
-  let handlerCalled = false;
-  const status = await runParleyCli(
-    [...argv],
-    () => { handlerCalled = true; },
-    io,
-  );
-  assert.equal(status, 0);
-  assert.equal(handlerCalled, false, `help ${argv.join(" ")} must not run command handler`);
-  assert.equal(trace.length, 0, "help short-circuit must not start a command run");
-  assert.equal(io.stdoutLines.join(""), renderUsage(expectedNode));
-}
+try {
+  // 2. Valid multi-segment command invocation: real bootstrap, receipt head, handler dispatch, and end.
+  {
+    const io = makeEnv();
+    let handled: unknown = null;
+    let receiptPath = "";
+    const status = await runParleyCli(
+      ["warpspace", "verify", "--mode", "FULL", "/tmp/ws"],
+      (run, invocation) => {
+        receiptPath = run.receiptPath;
+        handled = invocation;
+      },
+      io.opts,
+    );
+    assert.equal(status, 0);
+    assert.deepStrictEqual(handled, {
+      command: "warpspace.verify",
+      args: { mode: "FULL", roots: ["/tmp/ws"] },
+    });
+    assert.equal(io.stderrLines.length, 0);
+    const stdoutEvents = parseJsonl(io.stdoutLines);
+    assert.equal(stdoutEvents[0]?.event, "run");
+    assert.equal(stdoutEvents[0]?.tool, "qw");
+    assert.equal(stdoutEvents[0]?.v, "1.0.0");
+    assert.equal(stdoutEvents[stdoutEvents.length - 1]?.event, "end");
+    assert.equal(stdoutEvents[stdoutEvents.length - 1]?.status, 0);
 
-// 4. Version short-circuit without running command handler.
-{
-  const trace: string[] = [];
-  (globalThis as Record<string, unknown>).__parleyTrace = trace;
-  const io = makeIO();
-  let handlerCalled = false;
-  const status = await runParleyCli(
-    ["--version"],
-    () => { handlerCalled = true; },
-    io,
-  );
-  assert.equal(status, 0);
-  assert.equal(handlerCalled, false, "--version must not run command handler");
-  assert.equal(trace.length, 0);
-  assert.equal(io.stdoutLines.join(""), "1.0.0\n");
-}
+    const receiptEvents = parseJsonl([readFileSync(receiptPath, "utf8")]);
+    assert.equal(receiptEvents[0]?.event, "receipt.head");
+    assert.deepStrictEqual(receiptEvents[0]?.resolved, {
+      command: "warpspace.verify",
+      args: { mode: "FULL", roots: ["/tmp/ws"] },
+    });
+    assert.equal(receiptEvents[receiptEvents.length - 1]?.event, "end");
+    assert.equal(receiptEvents[receiptEvents.length - 1]?.status, 0);
+  }
 
-// 5. Invalid argv must emit startup.arguments_invalid and exit 3 without running handler.
-for (const badArgv of [
-  ["unknown-cmd"],
-  ["install", "--unknown-flag"],
-]) {
-  const trace: string[] = [];
-  (globalThis as Record<string, unknown>).__parleyTrace = trace;
-  const io = makeIO();
-  let handlerCalled = false;
-  const status = await runParleyCli(
-    badArgv,
-    () => { handlerCalled = true; },
-    io,
-  );
-  assert.equal(status, 3, `invalid argv ${badArgv.join(" ")} must exit 3`);
-  assert.equal(handlerCalled, false, `invalid argv ${badArgv.join(" ")} must not run handler`);
-  assert.equal(io.stderrLines.length, 1);
-  const failed = JSON.parse(io.stderrLines[0]!);
-  assert.equal(failed.event, "startup.failed");
-  assert.equal(failed.code, "startup.arguments_invalid");
-}
+  // 3. Allowed result emission on install command carries qw.install.result@1.0.0 on stdout and receipt.
+  {
+    const io = makeEnv();
+    let receiptPath = "";
+    const status = await runParleyCli(
+      ["install", "--root", "/tmp/ws"],
+      (run, invocation) => {
+        receiptPath = run.receiptPath;
+        assert.equal(invocation.command, "install");
+        run.result(
+          {
+            event: "install.result",
+            kind: "install",
+            lockPath: "/tmp/ws/qw.lock",
+            manifestPath: "/tmp/ws/qw.toml",
+            ok: true,
+            root: invocation.args.root ?? "/tmp/ws",
+          },
+          { id: "qw.install.result", version: "1.0.0" },
+        );
+      },
+      io.opts,
+    );
+    assert.equal(status, 0);
+    assert.equal(io.stderrLines.length, 0);
+    const stdoutEvents = parseJsonl(io.stdoutLines);
+    const resultEvent = stdoutEvents.find((e) => e.event === "install.result");
+    assert.ok(resultEvent, "stdout must contain emitted install.result");
+    assert.deepStrictEqual(resultEvent._schema, {
+      id: "qw.install.result",
+      version: "1.0.0",
+    });
+    assert.equal(resultEvent.ok, true);
+    const receiptEvents = parseJsonl([readFileSync(receiptPath, "utf8")]);
+    assert.ok(
+      receiptEvents.some((e) => e.event === "install.result"),
+      "receipt must record emitted install.result",
+    );
+  }
 
-// 6. --schema discovery must not run command handler.
-{
-  const trace: string[] = [];
-  (globalThis as Record<string, unknown>).__parleyTrace = trace;
-  const io = makeIO();
-  let handlerCalled = false;
-  const status = await runParleyCli(
-    ["--schema"],
-    () => { handlerCalled = true; },
-    io,
-  );
-  assert.equal(status, 0);
-  assert.equal(handlerCalled, false, "--schema must not run command handler");
-  assert.ok(trace.includes("discovery:schema"));
+  // 4. Writer-owned flags (--human, --humanize, --dry-run) before `--` vs after `--`.
+  {
+    // Before `--`: --human and --dry-run are handled by parley-vous/write.
+    const io = makeEnv();
+    let sawDryRun = false;
+    let receiptPath = "";
+    const status = await runParleyCli(
+      ["--human", "--dry-run", "install", "--root", "/tmp/ws"],
+      (run) => {
+        sawDryRun = run.dryRun;
+        receiptPath = run.receiptPath;
+        run.result(
+          {
+            event: "install.result",
+            kind: "install",
+            lockPath: "/tmp/ws/qw.lock",
+            manifestPath: "/tmp/ws/qw.toml",
+            ok: true,
+            root: "/tmp/ws",
+          },
+          { id: "qw.install.result", version: "1.0.0" },
+        );
+      },
+      io.opts,
+    );
+    assert.equal(status, 0);
+    assert.equal(sawDryRun, true, "--dry-run before -- must set run.dryRun=true");
+    const stdoutText = io.stdoutLines.join("");
+    assert.ok(
+      stdoutText.startsWith("install.result:"),
+      `--human must render prose on stdout, got: ${stdoutText}`,
+    );
+    const receiptEvents = parseJsonl([readFileSync(receiptPath, "utf8")]);
+    assert.equal(receiptEvents[0]?.dry_run, true);
+  }
+
+  {
+    // Before `--`: --humanize renders human prose on stdout too.
+    const io = makeEnv();
+    const status = await runParleyCli(
+      ["--humanize", "install", "--root", "/tmp/ws"],
+      (run) => {
+        run.result(
+          {
+            event: "install.result",
+            kind: "install",
+            lockPath: "/tmp/ws/qw.lock",
+            manifestPath: "/tmp/ws/qw.toml",
+            ok: true,
+            root: "/tmp/ws",
+          },
+          { id: "qw.install.result", version: "1.0.0" },
+        );
+      },
+      io.opts,
+    );
+    assert.equal(status, 0);
+    assert.ok(
+      io.stdoutLines.join("").startsWith("install.result:"),
+      `--humanize must render prose on stdout, got: ${io.stdoutLines.join("")}`,
+    );
+  }
+
+  {
+    // After `--`: writer-owned flag tokens are treated as ordinary positional arguments.
+    const io = makeEnv();
+    let handled: unknown = null;
+    let sawDryRun = true;
+    const status = await runParleyCli(
+      ["warpspace", "verify", "--", "--human", "--schema", "--dry-run"],
+      (run, invocation) => {
+        sawDryRun = run.dryRun;
+        handled = invocation;
+      },
+      io.opts,
+    );
+    assert.equal(status, 0);
+    assert.equal(sawDryRun, false, "--dry-run after -- must not enable dryRun");
+    assert.deepStrictEqual(handled, {
+      command: "warpspace.verify",
+      args: { mode: "FAST", roots: ["--human", "--schema", "--dry-run"] },
+    });
+    const stdoutEvents = parseJsonl(io.stdoutLines);
+    assert.equal(stdoutEvents[0]?.event, "run", "--human after -- must not switch stdout to prose");
+  }
+
+  // 5. Help short-circuit (root, branch, leaf) without running command handler or writing a receipt.
+  for (const [argv, expectedNode] of [
+    [["--help"], undefined],
+    [["warpspace", "--help"], "warpspace"],
+    [["install", "-h"], "install"],
+  ] as const) {
+    const io = makeEnv();
+    let handlerCalled = false;
+    const status = await runParleyCli(
+      [...argv],
+      () => { handlerCalled = true; },
+      io.opts,
+    );
+    assert.equal(status, 0);
+    assert.equal(handlerCalled, false, `help ${argv.join(" ")} must not run command handler`);
+    assert.equal(io.stdoutLines.join(""), renderUsage(expectedNode));
+    assert.equal(io.stderrLines.length, 0);
+    assert.deepStrictEqual(readdirSync(io.dir), [], "help short-circuit must not write a receipt");
+  }
+
+  // 6. Version short-circuit without running command handler or writing a receipt.
+  {
+    const io = makeEnv();
+    let handlerCalled = false;
+    const status = await runParleyCli(
+      ["--version"],
+      () => { handlerCalled = true; },
+      io.opts,
+    );
+    assert.equal(status, 0);
+    assert.equal(handlerCalled, false, "--version must not run command handler");
+    assert.equal(io.stdoutLines.join(""), "1.0.0\n");
+    assert.equal(io.stderrLines.length, 0);
+    assert.deepStrictEqual(readdirSync(io.dir), [], "--version must not write a receipt");
+  }
+
+  // 7. Invalid argv must emit real parley-vous startup.arguments_invalid and exit 3 without running handler.
+  for (const badArgv of [
+    ["unknown-cmd"],
+    ["install", "--unknown-flag"],
+  ]) {
+    const io = makeEnv();
+    let handlerCalled = false;
+    const status = await runParleyCli(
+      badArgv,
+      () => { handlerCalled = true; },
+      io.opts,
+    );
+    assert.equal(status, 3, `invalid argv ${badArgv.join(" ")} must exit 3`);
+    assert.equal(handlerCalled, false, `invalid argv ${badArgv.join(" ")} must not run handler`);
+    assert.equal(io.stdoutLines.length, 0);
+    const stderrEvents = parseJsonl(io.stderrLines);
+    assert.equal(stderrEvents.length, 1);
+    const failed = stderrEvents[0]!;
+    assert.equal(failed.event, "startup.failed");
+    assert.equal(failed.code, "startup.arguments_invalid");
+    assert.deepStrictEqual(failed._schema, {
+      id: "parley-vous.startup.failed",
+      version: "1.0.0",
+    });
+  }
+
+  {
+    // Invalid argv with --human must still exit 3 and render human startup failure on stderr.
+    const io = makeEnv();
+    let handlerCalled = false;
+    const status = await runParleyCli(
+      ["--human", "unknown-cmd"],
+      () => { handlerCalled = true; },
+      io.opts,
+    );
+    assert.equal(status, 3);
+    assert.equal(handlerCalled, false);
+    assert.equal(io.stdoutLines.length, 0);
+    assert.ok(
+      io.stderrLines.join("").includes("startup.arguments_invalid"),
+      `--human invalid argv must render startup.arguments_invalid prose on stderr, got: ${io.stderrLines.join("")}`,
+    );
+  }
+
+  // 8. --schema discovery must not run command handler and must emit command + schema lines.
+  {
+    const io = makeEnv();
+    let handlerCalled = false;
+    const status = await runParleyCli(
+      ["--schema"],
+      () => { handlerCalled = true; },
+      io.opts,
+    );
+    assert.equal(status, 0);
+    assert.equal(handlerCalled, false, "--schema must not run command handler");
+    assert.equal(io.stderrLines.length, 0);
+    const stdoutEvents = parseJsonl(io.stdoutLines);
+    assert.equal(stdoutEvents[0]?.event, "run");
+    const commandLines = stdoutEvents.filter((e) => e.event === "command");
+    const commands = commandLines.map((e) => e.name).sort();
+    assert.deepStrictEqual(commands, ["install", "warpspace.verify"]);
+    const installCmd = commandLines.find((e) => e.name === "install");
+    const verifyCmd = commandLines.find((e) => e.name === "warpspace.verify");
+    assert.ok(
+      Array.isArray(installCmd?.emits) &&
+        installCmd.emits.some(
+          (e: Record<string, unknown>) => e.id === "qw.install.result" && e.version === "1.0.0",
+        ),
+      "install command discovery must authorize qw.install.result@1.0.0",
+    );
+    assert.ok(
+      Array.isArray(verifyCmd?.emits) &&
+        !verifyCmd.emits.some((e: Record<string, unknown>) => e.id === "qw.install.result"),
+      "warpspace.verify command discovery must not claim qw.install.result",
+    );
+    const installSchema = stdoutEvents.find(
+      (e) => e.event === "schema" && e.id === "qw.install.result" && e.version === "1.0.0",
+    );
+    assert.ok(installSchema, "--schema must emit schema line for qw.install.result@1.0.0");
+    assert.equal(typeof installSchema.schema, "object");
+    assert.equal(stdoutEvents[stdoutEvents.length - 1]?.event, "end");
+    assert.equal(stdoutEvents[stdoutEvents.length - 1]?.status, 0);
+  }
+} finally {
+  rmSync(sandboxRoot, { recursive: true, force: true });
 }
 "#;
 
@@ -752,8 +1039,11 @@ fn parley_vous_typescript_typechecks_under_strict_tsc() {
     fs::create_dir_all(&temp_dir).expect("create temp dir");
     write_bundle(&temp_dir, &bundle);
     fs::write(temp_dir.join("cli.parley.ts"), parley_ts).expect("write cli.parley.ts");
-    install_mock_parley_vous(&temp_dir);
-    assert_strict_tsc(
+    install_pinned_parley_vous(&temp_dir);
+    let pkg_dir = ensure_pinned_parley_vous_package();
+    let dts_path = pkg_dir.join("dist/types/write/index.d.ts");
+    let secret_shapes_dts = pkg_dir.join("dist/types-secret-shapes/index.d.ts");
+    assert_strict_tsc_with_paths(
         &temp_dir,
         &[
             "cli.types.ts",
@@ -761,6 +1051,10 @@ fn parley_vous_typescript_typechecks_under_strict_tsc() {
             "cli.schemas.ts",
             "cli.parley.ts",
         ],
+        Some(serde_json::json!({
+            "parley-vous/write": [dts_path.to_str().expect("utf8 d.ts path")],
+            "@flyingrobots/secret-shapes": [secret_shapes_dts.to_str().expect("utf8 secret-shapes d.ts path")]
+        })),
     );
     let _ = fs::remove_dir_all(&temp_dir);
 }
