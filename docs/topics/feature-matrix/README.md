@@ -7,13 +7,13 @@ audience: Wesley CLI maintainers and target emitter authors
 visibility: public
 authors: [James Ross, Gemini 4 Neon]
 created: 2026-12-14T09:10:00-08:00
-updated: 2026-12-14T18:05:00-08:00
-related: [../../README.md, ../README.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#56]
+updated: 2026-12-14T18:10:00-08:00
+related: [../../README.md, ../README.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#39, flyingrobots/wesley-cli#56]
 ---
 
 # Wesley CLI feature matrix
 
-This living reference records the verified capability status of every layer in the Wesley CLI compiler pipeline on `main` (verified at baseline commit `d1b0b5e`). Every status claim cites the source files and tests that witness it; a capability is marked **Implemented** only when automated tests exercise the real behavior.
+This living reference records the verified capability status of every layer in the Wesley CLI compiler pipeline on `main` (verified at baseline commit `6a5b252` plus `flyingrobots/wesley-cli#39`). Every status claim cites the source files and tests that witness it; a capability is marked **Implemented** only when automated tests exercise the real behavior.
 
 ## Status legend
 
@@ -58,7 +58,7 @@ Table 2 compares the shared compiler layers alongside a dedicated column for eve
 | Provenance, digests, atomic staging, and stale checks | `fingerprint_v1` (JCS SHA-256; `jcs.rs`) | N/A | Deterministic output | Implemented (`cli.provenance.json`, atomic staging, scoped stale cleanup; `provenance.rs`, `tests/provenance.rs`) | Partial (`FINGERPRINT` const and single-file atomic `-o`; no manifest or stale check) | Base files byte-identical across all four modes (`tests/provenance.rs`) | Repeatable single-file output (`tests/generator.rs`) | Canon digest vectors in `corpus/cli-v1/manifest.json` |
 | Generator CLI binary | N/A | Library-only | Library-only | Unsupported (library-only; no binary) | Implemented (`wesley-cli-rust` binary; `main.rs`, `schemas/message.json`) | N/A | `--parley-vous` flag on `wesley-cli-rust` | N/A |
 
-_Table 2. Verified capability status across the core compiler layers and every `wesley-cli-*` language emitter on `main` (`d1b0b5e`)._
+_Table 2. Verified capability status across the core compiler layers and every `wesley-cli-*` language emitter on `main` (`6a5b252`)._
 
 The shared semantic compiler (`wesley-cli-canon`, `wesley-cli-lowering`, `wesley-cli-schema`), `wesley-cli-typescript`, and standalone `wesley-cli-rust` cover the full `cli/v1` specification, whereas Rust `--parley-vous` remains on the narrow single-word local-command subset until `flyingrobots/wesley-cli#38`.
 
@@ -68,16 +68,16 @@ Table 3 tracks which crates actually execute each artifact group in `corpus/cli-
 
 | Corpus artifact group | Count | `wesley-cli` (`corpus_cli_v1.rs`) | `wesley-cli-schema` | `wesley-cli-typescript` | `wesley-cli-rust` |
 | --- | --- | --- | --- | --- | --- |
-| `canon/positive/*.canon.json` | 3 | Passing (all 3: schema, strict decode, JCS, SHA-256) | Own copy of `qw.canon.json` | Passing (`qw`, `numeric-and-list`; `qw-reordered` untested) | Passing (`qw`, `numeric-and-list` in `tests/generator.rs`; `qw-reordered` in `tests/result_types.rs` and `tests/schemas_emit.rs`) |
+| `canon/positive/*.canon.json` | 3 | Passing (all 3: schema, strict decode, JCS, SHA-256) | Own copy of `qw.canon.json` | Passing (`qw`, `numeric-and-list`; `qw-reordered` untested) | Passing (3/3 in `tests/corpus_conformance.rs`, including byte-identical `qw` vs `qw-reordered` standalone output) |
 | `canon/negative/*.json` | 18 | Passing (all 18) | Own invalid-canon test | Not run directly | Not run directly |
-| `argv/qw-argv.json` | 40 | Structural check only | N/A | Passing (40/40 in Bun and Node) | Passing (40/40 across `tests/command_tree.rs`, `tests/leaf_scanner.rs`, `tests/validation_precedence.rs`) |
-| `argv/numeric-and-list-argv.json` | 10 | Structural check only | N/A | Passing (10/10 in Bun and Node) | Passing (10/10 across `tests/leaf_scanner.rs`, `tests/validation_precedence.rs`) |
-| `usage/qw-usage.json` | 4 nodes | Structural check only | N/A | Passing (4/4 in Bun and Node) | Passing (4/4 in `tests/command_tree.rs`) |
-| `payloads/qw-payloads.json` | 13 | Passing (all 13 via `wesley-cli-schema`) | Passing (via `corpus_cli_v1.rs`) | Partial (2 result vectors in `emit_zod.rs`; args/invocation hardcoded separately) | Passing (13/13 in `tests/schemas_emit.rs`) |
+| `argv/qw-argv.json` | 40 | Structural check only | N/A | Passing (40/40 in Bun and Node) | Passing (40/40 standalone in `tests/corpus_conformance.rs`) |
+| `argv/numeric-and-list-argv.json` | 10 | Structural check only | N/A | Passing (10/10 in Bun and Node) | Passing (10/10 standalone in `tests/corpus_conformance.rs`) |
+| `usage/qw-usage.json` | 4 nodes | Structural check only | N/A | Passing (4/4 in Bun and Node) | Passing (4/4 standalone in `tests/corpus_conformance.rs`) |
+| `payloads/qw-payloads.json` | 13 | Passing (all 13 via `wesley-cli-schema`) | Passing (via `corpus_cli_v1.rs`) | Partial (2 result vectors in `emit_zod.rs`; args/invocation hardcoded separately) | Passing (13/13 standalone in `tests/corpus_conformance.rs`) |
 
 _Table 3. Current execution coverage of `corpus/cli-v1` artifacts by crate._
 
-Closing the Rust conformance gap and adding a cross-emitter differential harness will turn `corpus/cli-v1` into the shared behavioral oracle for both TypeScript and Rust.
+Standalone `wesley-cli-rust` now executes the full `corpus/cli-v1` suite in `tests/corpus_conformance.rs`; adding a cross-emitter differential harness will turn `corpus/cli-v1` into the shared behavioral oracle for both TypeScript and Rust.
 
 ## Adding a new `wesley-cli-<target>` column
 
