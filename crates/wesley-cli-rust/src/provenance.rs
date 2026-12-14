@@ -329,12 +329,142 @@ pub fn emit_to_dir(
 /// Returns [`Error`] if `canon` fails validation, `metadata` contains an invalid digest, or
 /// on-disk artifacts drift from the expected deterministic output.
 pub fn check_dir(
-    _canon: &CanonV1,
-    _target: Target,
-    _out_dir: &Path,
-    _metadata: &RustProvenanceMetadata,
+    canon: &CanonV1,
+    target: Target,
+    out_dir: &Path,
+    metadata: &RustProvenanceMetadata,
 ) -> Result<(), Error> {
-    Err(Error::InvalidProvenance("not implemented".to_owned()))
+    let module_source = emit(canon, target)?;
+    let expected_manifest = emit_provenance_manifest(canon, target, &module_source, metadata)?;
+    let expected_manifest_json = serialize_provenance_manifest(&expected_manifest)?;
+
+    if out_dir.exists() && !out_dir.is_dir() {
+        return Err(Error::InvalidProvenance(
+            "output destination exists and is not a directory".to_owned(),
+        ));
+    }
+
+    let manifest_path = out_dir.join(PROVENANCE_MANIFEST_FILENAME);
+    let raw_manifest = read_expected_file(&manifest_path, PROVENANCE_MANIFEST_FILENAME)?;
+    if raw_manifest.contains(&b'\r') {
+        return Err(Error::InvalidProvenance(format!(
+            "stale `{PROVENANCE_MANIFEST_FILENAME}`: contains non-LF line endings"
+        )));
+    }
+    let actual_manifest: RustProvenanceManifest =
+        serde_json::from_slice(&raw_manifest).map_err(|err| {
+            Error::InvalidProvenance(format!("invalid `{PROVENANCE_MANIFEST_FILENAME}`: {err}"))
+        })?;
+
+    compare_manifests(&actual_manifest, &expected_manifest)?;
+
+    if raw_manifest.as_slice() != expected_manifest_json.as_bytes() {
+        return Err(Error::InvalidProvenance(format!(
+            "stale `{PROVENANCE_MANIFEST_FILENAME}`: serialized manifest bytes differ from canonical output"
+        )));
+    }
+
+    for expected_entry in &expected_manifest.outputs {
+        let file_path = out_dir.join(&expected_entry.path);
+        let disk_bytes = read_expected_file(&file_path, &expected_entry.path)?;
+        let actual_bytes = u64::try_from(disk_bytes.len()).map_err(|_| {
+            Error::InvalidProvenance(format!(
+                "output `{}` length exceeds u64 range",
+                expected_entry.path
+            ))
+        })?;
+        let actual_sha = sha256_hex(&disk_bytes);
+        if actual_bytes != expected_entry.bytes || actual_sha != expected_entry.sha256 {
+            return Err(Error::InvalidProvenance(format!(
+                "stale or tampered output `{}`: expected {} bytes (sha256 {}), found {} bytes (sha256 {})",
+                expected_entry.path,
+                expected_entry.bytes,
+                expected_entry.sha256,
+                actual_bytes,
+                actual_sha
+            )));
+        }
+    }
+
+    Ok(())
+}
+
+fn read_expected_file(path: &Path, display_name: &str) -> Result<Vec<u8>, Error> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(bytes),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Err(Error::InvalidProvenance(
+            format!("missing `{display_name}`"),
+        )),
+        Err(err) => Err(Error::InvalidProvenance(format!(
+            "failed to read `{display_name}`: {err}"
+        ))),
+    }
+}
+
+fn compare_manifests(
+    actual: &RustProvenanceManifest,
+    expected: &RustProvenanceManifest,
+) -> Result<(), Error> {
+    if actual.manifest_version != expected.manifest_version {
+        return Err(Error::InvalidProvenance(format!(
+            "manifestVersion mismatch in `{PROVENANCE_MANIFEST_FILENAME}`: expected `{}`, found `{}`",
+            expected.manifest_version, actual.manifest_version
+        )));
+    }
+    if actual.format != expected.format {
+        return Err(Error::InvalidProvenance(format!(
+            "format mismatch in `{PROVENANCE_MANIFEST_FILENAME}`: expected `{}`, found `{}`",
+            expected.format, actual.format
+        )));
+    }
+    if actual.profile != expected.profile {
+        return Err(Error::InvalidProvenance(format!(
+            "profile mismatch in `{PROVENANCE_MANIFEST_FILENAME}`: expected `{}`, found `{}`",
+            expected.profile, actual.profile
+        )));
+    }
+    if actual.canon_fingerprint != expected.canon_fingerprint {
+        return Err(Error::InvalidProvenance(format!(
+            "canonFingerprint mismatch in `{PROVENANCE_MANIFEST_FILENAME}`: expected `{}`, found `{}`",
+            expected.canon_fingerprint, actual.canon_fingerprint
+        )));
+    }
+    if actual.modes != expected.modes {
+        return Err(Error::InvalidProvenance(format!(
+            "modes mismatch in `{PROVENANCE_MANIFEST_FILENAME}`: expected parleyVous={}, found parleyVous={}",
+            expected.modes.parley_vous, actual.modes.parley_vous
+        )));
+    }
+    if actual.emitter != expected.emitter {
+        return Err(Error::InvalidProvenance(format!(
+            "emitter mismatch in `{PROVENANCE_MANIFEST_FILENAME}`: expected `{}@{}`, found `{}@{}`",
+            expected.emitter.name,
+            expected.emitter.version,
+            actual.emitter.name,
+            actual.emitter.version
+        )));
+    }
+    if actual.source_digest != expected.source_digest {
+        return Err(Error::InvalidProvenance(format!(
+            "sourceDigest mismatch in `{PROVENANCE_MANIFEST_FILENAME}`"
+        )));
+    }
+    if actual.l1_digest != expected.l1_digest {
+        return Err(Error::InvalidProvenance(format!(
+            "l1Digest mismatch in `{PROVENANCE_MANIFEST_FILENAME}`"
+        )));
+    }
+    if actual.corpus_digest != expected.corpus_digest {
+        return Err(Error::InvalidProvenance(format!(
+            "corpusDigest mismatch in `{PROVENANCE_MANIFEST_FILENAME}`"
+        )));
+    }
+    if actual.outputs != expected.outputs {
+        return Err(Error::InvalidProvenance(format!(
+            "outputs mismatch in `{PROVENANCE_MANIFEST_FILENAME}`"
+        )));
+    }
+    Ok(())
 }
 
 fn serialize_provenance_manifest(manifest: &RustProvenanceManifest) -> Result<String, Error> {
