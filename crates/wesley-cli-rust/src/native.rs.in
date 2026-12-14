@@ -1,37 +1,323 @@
-#[cfg(unix)]
-use parley_vous::bridge::{DeclaredCommand, DeclaredEffects, DeclaredType, ToolDeclaration};
+/// Parley-vous writer flags extracted before the first `--` separator.
+#[derive(
+    ::std::clone::Clone,
+    ::std::marker::Copy,
+    ::std::fmt::Debug,
+    ::std::default::Default,
+    ::std::cmp::Eq,
+    ::std::cmp::PartialEq,
+)]
+pub struct WriterFlags {
+    pub human: bool,
+    pub dry_run: bool,
+    pub schema: bool,
+}
+
+/// Result of stripping Parley-vous writer flags from raw `argv`.
+#[derive(
+    ::std::clone::Clone,
+    ::std::fmt::Debug,
+    ::std::cmp::Eq,
+    ::std::cmp::PartialEq,
+)]
+pub struct StrippedArgs {
+    pub flags: WriterFlags,
+    pub argv: ::std::vec::Vec<::std::string::String>,
+}
+
+/// Strip Parley-vous writer flags (`--human`, `--humanize`, `--dry-run`, `--schema`)
+/// that appear before the first `--`, leaving `--` and every token after it untouched.
+///
+/// Base `parse_cli` / `parse` remain untouched RFC 0001 `cli/v1` parsers.
+pub fn strip_writer_flags(argv: &[::std::string::String]) -> StrippedArgs {
+    let mut flags = WriterFlags::default();
+    let mut kept = ::std::vec::Vec::with_capacity(argv.len());
+    let mut after_dash = false;
+    for arg in argv {
+        if after_dash {
+            kept.push(arg.clone());
+            continue;
+        }
+        match arg.as_str() {
+            "--" => {
+                after_dash = true;
+                kept.push(arg.clone());
+            }
+            "--human" | "--humanize" => {
+                flags.human = true;
+            }
+            "--dry-run" => {
+                flags.dry_run = true;
+            }
+            "--schema" => {
+                flags.schema = true;
+            }
+            _ => kept.push(arg.clone()),
+        }
+    }
+    StrippedArgs { flags, argv: kept }
+}
 
 /// The writer can emit lifecycle records or a private summary for resultless commands.
 #[cfg(unix)]
-pub struct Records(Option<DeclaredType>);
+pub struct Records(::std::option::Option<::parley_vous::bridge::DeclaredType>);
 
 /// Include the standard writer records alongside the command's results.
 #[cfg(unix)]
 pub fn lifecycle() -> Records {
-    Records(None)
+    Records(::std::option::Option::None)
 }
 
 /// Supply a private summary when the command has no canonical results.
 #[cfg(unix)]
-pub fn summary(record: DeclaredType) -> Records {
-    Records(Some(record))
+pub fn summary(record: ::parley_vous::bridge::DeclaredType) -> Records {
+    Records(::std::option::Option::Some(record))
+}
+
+/// Application-supplied policy for one declared command (Decision D2).
+#[cfg(unix)]
+pub struct CommandPolicy<'a> {
+    pub reads: &'a [&'a str],
+    pub writes: &'a [&'a str],
+    pub secrets: &'a [&'a str],
+    pub errors: ::std::option::Option<::std::vec::Vec<::parley_vous::bridge::DeclaredType>>,
+    pub records: Records,
 }
 
 #[cfg(unix)]
-fn bound(record: &DeclaredType) -> bool {
+impl ::std::default::Default for CommandPolicy<'_> {
+    fn default() -> Self {
+        Self {
+            reads: &[],
+            writes: &[],
+            secrets: &[],
+            errors: ::std::option::Option::None,
+            records: lifecycle(),
+        }
+    }
+}
+
+#[cfg(unix)]
+fn bound(record: &::parley_vous::bridge::DeclaredType) -> bool {
     if record.id.starts_with("parley-vous.") {
         return false;
     }
-    let identity = serde_json::json!({"id": record.id, "version": record.version});
+    let mut identity_map = ::serde_json::Map::new();
+    identity_map.insert(
+        ::std::string::String::from("id"),
+        ::serde_json::Value::String(record.id.clone()),
+    );
+    identity_map.insert(
+        ::std::string::String::from("version"),
+        ::serde_json::Value::String(record.version.clone()),
+    );
+    let identity = ::serde_json::Value::Object(identity_map);
     record
         .schema
         .as_ref()
         .and_then(|schema| schema.get("properties")?.pointer("/_schema/const"))
-        == Some(&identity)
+        == ::std::option::Option::Some(&identity)
+}
+
+/// Wrap the generated canonical JSON Schema for `result` with Parley-vous's
+/// `/properties/_schema/const` identity envelope.
+#[cfg(unix)]
+pub fn parley_vous_result_schema(
+    result: &ResultRef,
+) -> ::std::option::Option<::serde_json::Value> {
+    let entry = result_schema(result.id, result.version)?;
+    let mut doc: ::serde_json::Map<::std::string::String, ::serde_json::Value> =
+        ::serde_json::from_str(entry.schema_json).ok()?;
+    let mut identity = ::serde_json::Map::new();
+    identity.insert(
+        ::std::string::String::from("id"),
+        ::serde_json::Value::String(::std::string::String::from(result.id)),
+    );
+    identity.insert(
+        ::std::string::String::from("version"),
+        ::serde_json::Value::String(::std::string::String::from(result.version)),
+    );
+    let mut schema_prop = ::serde_json::Map::new();
+    schema_prop.insert(
+        ::std::string::String::from("const"),
+        ::serde_json::Value::Object(identity),
+    );
+    let props = doc
+        .entry(::std::string::String::from("properties"))
+        .or_insert_with(|| ::serde_json::Value::Object(::serde_json::Map::new()));
+    if let ::serde_json::Value::Object(map) = props {
+        map.insert(
+            ::std::string::String::from("_schema"),
+            ::serde_json::Value::Object(schema_prop),
+        );
+        let mut event_prop = ::serde_json::Map::new();
+        event_prop.insert(
+            ::std::string::String::from("const"),
+            ::serde_json::Value::String(::std::string::String::from("result")),
+        );
+        map.entry(::std::string::String::from("event"))
+            .or_insert(::serde_json::Value::Object(event_prop));
+        let mut t_prop = ::serde_json::Map::new();
+        t_prop.insert(
+            ::std::string::String::from("type"),
+            ::serde_json::Value::String(::std::string::String::from("integer")),
+        );
+        t_prop.insert(
+            ::std::string::String::from("minimum"),
+            ::serde_json::Value::from(0_u64),
+        );
+        map.entry(::std::string::String::from("t"))
+            .or_insert(::serde_json::Value::Object(t_prop));
+        let mut seq_prop = ::serde_json::Map::new();
+        seq_prop.insert(
+            ::std::string::String::from("type"),
+            ::serde_json::Value::String(::std::string::String::from("integer")),
+        );
+        seq_prop.insert(
+            ::std::string::String::from("minimum"),
+            ::serde_json::Value::from(1_u64),
+        );
+        map.entry(::std::string::String::from("seq"))
+            .or_insert(::serde_json::Value::Object(seq_prop));
+        let mut run_prop = ::serde_json::Map::new();
+        run_prop.insert(
+            ::std::string::String::from("type"),
+            ::serde_json::Value::String(::std::string::String::from("string")),
+        );
+        run_prop.insert(
+            ::std::string::String::from("minLength"),
+            ::serde_json::Value::from(1_u64),
+        );
+        map.entry(::std::string::String::from("run"))
+            .or_insert(::serde_json::Value::Object(run_prop));
+    } else {
+        return ::std::option::Option::None;
+    }
+    let required = doc
+        .entry(::std::string::String::from("required"))
+        .or_insert_with(|| ::serde_json::Value::Array(::std::vec::Vec::new()));
+    if let ::serde_json::Value::Array(items) = required {
+        for name in ["_schema", "event", "t", "seq", "run"] {
+            let key = ::serde_json::Value::String(::std::string::String::from(name));
+            if !items.contains(&key) {
+                items.push(key);
+            }
+        }
+    }
+    ::std::option::Option::Some(::serde_json::Value::Object(doc))
 }
 
 #[cfg(unix)]
 impl Command {
+    /// Build a validated `DeclaredCommand` for this command using application-supplied policy.
+    /// Rejects altered metadata, missing or mismatched result schemas, invalid error schemas,
+    /// and private summaries that collide with canonical results.
+    pub fn declared_command(
+        &self,
+        policy: CommandPolicy<'_>,
+        mut schema: impl ::std::ops::FnMut(&ResultRef) -> ::std::option::Option<::serde_json::Value>,
+    ) -> ::std::option::Option<::parley_vous::bridge::DeclaredCommand> {
+        if lookup(self.id)? != self {
+            return ::std::option::Option::None;
+        }
+        let mut emits: ::std::vec::Vec<::parley_vous::bridge::DeclaredType> = match policy.records.0
+        {
+            ::std::option::Option::Some(record) if self.emits.is_empty() && bound(&record) => {
+                if COMMANDS
+                    .iter()
+                    .flat_map(|command| command.emits)
+                    .any(|result| result.id == record.id)
+                {
+                    return ::std::option::Option::None;
+                }
+                ::std::vec![record]
+            }
+            ::std::option::Option::Some(_) => return ::std::option::Option::None,
+            ::std::option::Option::None => ["run.bootstrap", "warning", "end"]
+                .into_iter()
+                .map(|name| ::parley_vous::bridge::DeclaredType {
+                    id: ::std::format!("parley-vous.{name}"),
+                    version: ::std::string::String::from("1.0.0"),
+                    schema: ::std::option::Option::None,
+                })
+                .collect(),
+        };
+        for result in self.emits {
+            let record = ::parley_vous::bridge::DeclaredType {
+                id: ::std::string::String::from(result.id),
+                version: ::std::string::String::from(result.version),
+                schema: match schema(result)? {
+                    ::serde_json::Value::Object(fields) => ::std::option::Option::Some(fields),
+                    _ => return ::std::option::Option::None,
+                },
+            };
+            if !bound(&record) {
+                return ::std::option::Option::None;
+            }
+            emits.push(record);
+        }
+        if let ::std::option::Option::Some(ref errors) = policy.errors {
+            for error in errors {
+                if error.id.starts_with("parley-vous.") {
+                    if error.schema.is_some() {
+                        return ::std::option::Option::None;
+                    }
+                } else if !bound(error) {
+                    return ::std::option::Option::None;
+                }
+            }
+        }
+        ::std::option::Option::Some(::parley_vous::bridge::DeclaredCommand {
+            name: ::std::string::String::from(self.id),
+            intent: ::std::string::String::from(self.intent),
+            effects: ::parley_vous::bridge::DeclaredEffects {
+                reads: policy
+                    .reads
+                    .iter()
+                    .map(|item| ::std::string::String::from(*item))
+                    .collect(),
+                writes: policy
+                    .writes
+                    .iter()
+                    .map(|item| ::std::string::String::from(*item))
+                    .collect(),
+                network: self.network,
+                idempotent: self.idempotent,
+            },
+            secrets: policy
+                .secrets
+                .iter()
+                .map(|item| ::std::string::String::from(*item))
+                .collect(),
+            emits,
+            errors: policy.errors,
+        })
+    }
+
+    /// Bind one command to the writer with full policy (`reads`, `writes`, `secrets`, `errors`,
+    /// `records`) and optional receipt retention count.
+    pub fn declaration_with_policy(
+        &self,
+        policy: CommandPolicy<'_>,
+        retention: ::std::option::Option<i64>,
+        schema: impl ::std::ops::FnMut(&ResultRef) -> ::std::option::Option<::serde_json::Value>,
+    ) -> ::std::option::Option<::parley_vous::bridge::ToolDeclaration> {
+        let retention = match retention {
+            ::std::option::Option::Some(count) if count > 0 => {
+                ::std::option::Option::Some(::parley_vous::bridge::DeclaredRetention { count })
+            }
+            ::std::option::Option::Some(_) => return ::std::option::Option::None,
+            ::std::option::Option::None => ::std::option::Option::None,
+        };
+        let command = self.declared_command(policy, schema)?;
+        ::std::option::Option::Some(::parley_vous::bridge::ToolDeclaration {
+            tool: ::std::string::String::from(TOOL),
+            version: ::std::string::String::from(VERSION),
+            retention,
+            commands: ::std::vec![command],
+        })
+    }
+
     /// Bind one command to the writer. Reject altered metadata, missing or
     /// mismatched result schemas and summaries that conflict with canon.
     pub fn declaration(
@@ -39,63 +325,325 @@ impl Command {
         reads: &[&str],
         writes: &[&str],
         records: Records,
-        mut schema: impl FnMut(&ResultRef) -> Option<serde_json::Value>,
-    ) -> Option<ToolDeclaration> {
-        if lookup(self.id)? != self {
-            return None;
+        schema: impl ::std::ops::FnMut(&ResultRef) -> ::std::option::Option<::serde_json::Value>,
+    ) -> ::std::option::Option<::parley_vous::bridge::ToolDeclaration> {
+        self.declaration_with_policy(
+            CommandPolicy {
+                reads,
+                writes,
+                secrets: &[],
+                errors: ::std::option::Option::None,
+                records,
+            },
+            ::std::option::Option::None,
+            schema,
+        )
+    }
+}
+
+/// Build a multi-command `ToolDeclaration` covering every command in `COMMANDS`,
+/// supplying per-command policy and optional receipt retention count.
+#[cfg(unix)]
+pub fn tool_declaration<'a>(
+    retention: ::std::option::Option<i64>,
+    mut policy_for: impl ::std::ops::FnMut(&'static Command) -> CommandPolicy<'a>,
+    mut schema: impl ::std::ops::FnMut(&ResultRef) -> ::std::option::Option<::serde_json::Value>,
+) -> ::std::option::Option<::parley_vous::bridge::ToolDeclaration> {
+    let retention = match retention {
+        ::std::option::Option::Some(count) if count > 0 => {
+            ::std::option::Option::Some(::parley_vous::bridge::DeclaredRetention { count })
         }
-        let mut emits: Vec<_> = match records.0 {
-            Some(record) if self.emits.is_empty() && bound(&record) => {
-                if COMMANDS
-                    .iter()
-                    .flat_map(|command| command.emits)
-                    .any(|result| result.id == record.id)
-                {
-                    return None;
-                }
-                vec![record]
-            }
-            Some(_) => return None,
-            None => ["run.bootstrap", "warning", "end"]
-                .into_iter()
-                .map(|name| DeclaredType {
-                    id: format!("parley-vous.{name}"),
-                    version: "1.0.0".to_owned(),
-                    schema: None,
-                })
-                .collect(),
+        ::std::option::Option::Some(_) => return ::std::option::Option::None,
+        ::std::option::Option::None => ::std::option::Option::None,
+    };
+    let mut commands = ::std::vec::Vec::with_capacity(COMMANDS.len());
+    for command in COMMANDS {
+        let policy = policy_for(command);
+        commands.push(command.declared_command(policy, &mut schema)?);
+    }
+    ::std::option::Option::Some(::parley_vous::bridge::ToolDeclaration {
+        tool: ::std::string::String::from(TOOL),
+        version: ::std::string::String::from(VERSION),
+        retention,
+        commands,
+    })
+}
+
+#[cfg(unix)]
+fn start_configuration(
+    argv: ::std::vec::Vec<::std::string::String>,
+    resolved: ::std::option::Option<
+        ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    >,
+) -> ::parley_vous::bridge::StartConfiguration {
+    ::parley_vous::bridge::StartConfiguration {
+        present_sources: ::std::option::Option::None,
+        captured: ::std::option::Option::None,
+        human_renderer: ::std::option::Option::None,
+        history_projection: ::std::option::Option::None,
+        argv,
+        resolved,
+        inputs: ::std::option::Option::None,
+        session: ::std::option::Option::None,
+        inv: ::std::option::Option::None,
+    }
+}
+
+#[cfg(unix)]
+fn startup_failed_message(error: &CliError) -> ::parley_vous::messages::StartupFailed {
+    let code = match error.diagnostic {
+        CliDiagnostic::MissingCommand { .. } | CliDiagnostic::UnknownCommand { .. } => {
+            "startup.unknown_command"
+        }
+        _ => "startup.arguments_invalid",
+    };
+    ::parley_vous::messages::StartupFailed {
+        event: ::std::string::String::from("startup.failed"),
+        t: 0,
+        seq: 0,
+        run: ::std::string::String::from("00000000000000000000000000"),
+        tool: ::std::string::String::from(TOOL),
+        v: ::std::string::String::from(VERSION),
+        code: ::std::string::String::from(code),
+        problem: error.message.clone(),
+        remedy: ::std::option::Option::Some(::std::string::String::from(
+            "Run with --help to see valid commands and options.",
+        )),
+        remedy_target: ::std::option::Option::None,
+        schema: ::parley_vous::messages::SchemaRef {
+            id: ::std::string::String::from(::parley_vous::messages::StartupFailed::SCHEMA_ID),
+            version: ::std::string::String::from(
+                ::parley_vous::messages::StartupFailed::SCHEMA_VERSION,
+            ),
+        },
+        extra: ::serde_json::Map::new(),
+    }
+}
+
+/// Result of preparing a Parley-vous invocation from raw `argv` in a single parse pass.
+#[cfg(unix)]
+#[derive(::std::fmt::Debug)]
+pub enum PreparedRun {
+    /// Discovery (`--schema`, `--help`, `-h`) routed to Parley-vous without invoking a handler.
+    Discovery {
+        config: ::parley_vous::bridge::StartConfiguration,
+    },
+    /// Standalone `--version` control action (no handler invoked, no receipt created).
+    Version { version: &'static str },
+    /// Valid typed invocation ready for `Adapter::run` with `config.resolved` populated.
+    Invoke {
+        command: &'static Command,
+        args: CliArgs,
+        config: ::parley_vous::bridge::StartConfiguration,
+    },
+    /// Invalid argv refused before startup (`exit 3`, `parley-vous.startup.failed`).
+    StartupFailed {
+        error: CliError,
+        failure: ::parley_vous::messages::StartupFailed,
+        human: bool,
+    },
+}
+
+/// Parse raw `argv` once using the base `cli/v1` parser (after stripping Parley-vous writer
+/// flags before `--`) and prepare the typed invocation, discovery, or startup failure.
+#[cfg(unix)]
+pub fn prepare_run(argv: &[::std::string::String]) -> PreparedRun {
+    let stripped = strip_writer_flags(argv);
+    if stripped.flags.schema {
+        let mut adapter_argv = ::std::vec::Vec::new();
+        if stripped.flags.human {
+            adapter_argv.push(::std::string::String::from("--human"));
+        }
+        if stripped.flags.dry_run {
+            adapter_argv.push(::std::string::String::from("--dry-run"));
+        }
+        adapter_argv.push(::std::string::String::from("--schema"));
+        if let ::std::result::Result::Ok(ResolvedEntry::Leaf { command_id, .. }) =
+            resolve_entry(&stripped.argv)
+        {
+            adapter_argv.push(::std::string::String::from(command_id));
+        }
+        return PreparedRun::Discovery {
+            config: start_configuration(adapter_argv, ::std::option::Option::None),
         };
-        for result in self.emits {
-            let record = DeclaredType {
-                id: result.id.to_owned(),
-                version: result.version.to_owned(),
-                schema: match schema(result)? {
-                    serde_json::Value::Object(fields) => Some(fields),
-                    _ => return None,
-                },
-            };
-            if !bound(&record) {
-                return None;
+    }
+
+    match parse_cli(&stripped.argv) {
+        ::std::result::Result::Ok(CliAction::Help { command, .. }) => {
+            let mut adapter_argv = ::std::vec::Vec::new();
+            if stripped.flags.human {
+                adapter_argv.push(::std::string::String::from("--human"));
             }
-            emits.push(record);
+            if stripped.flags.dry_run {
+                adapter_argv.push(::std::string::String::from("--dry-run"));
+            }
+            adapter_argv.push(::std::string::String::from("--help"));
+            if let ::std::option::Option::Some(command_id) = command {
+                adapter_argv.push(::std::string::String::from(command_id));
+            }
+            PreparedRun::Discovery {
+                config: start_configuration(adapter_argv, ::std::option::Option::None),
+            }
         }
-        Some(ToolDeclaration {
-            tool: TOOL.to_owned(),
-            version: VERSION.to_owned(),
-            retention: None,
-            commands: vec![DeclaredCommand {
-                name: self.id.to_owned(),
-                intent: self.intent.to_owned(),
-                effects: DeclaredEffects {
-                    reads: reads.iter().map(ToString::to_string).collect(),
-                    writes: writes.iter().map(ToString::to_string).collect(),
-                    network: self.network,
-                    idempotent: self.idempotent,
-                },
-                secrets: vec![],
-                emits,
-                errors: None,
-            }],
-        })
+        ::std::result::Result::Ok(CliAction::Version { version }) => {
+            PreparedRun::Version { version }
+        }
+        ::std::result::Result::Ok(CliAction::Command(cli_args)) => {
+            let command_id = cli_args.command_id();
+            let ::std::option::Option::Some(command) = lookup(command_id) else {
+                let error = CliError {
+                    diagnostic: CliDiagnostic::UnknownCommand {
+                        command_prefix: "",
+                        token_index: 0,
+                    },
+                    message: ::std::format!("unknown command: {command_id}"),
+                    usage: render_usage(::std::option::Option::None),
+                };
+                let failure = startup_failed_message(&error);
+                return PreparedRun::StartupFailed {
+                    error,
+                    failure,
+                    human: stripped.flags.human,
+                };
+            };
+            let path_len = command_id.split('.').count();
+            let mut adapter_argv = ::std::vec::Vec::new();
+            if stripped.flags.human {
+                adapter_argv.push(::std::string::String::from("--human"));
+            }
+            if stripped.flags.dry_run {
+                adapter_argv.push(::std::string::String::from("--dry-run"));
+            }
+            adapter_argv.push(::std::string::String::from(command_id));
+            if let ::std::option::Option::Some(rest) = stripped.argv.get(path_len..) {
+                adapter_argv.extend(rest.iter().cloned());
+            }
+            let resolved = cli_args.to_resolved_json();
+            PreparedRun::Invoke {
+                command,
+                args: cli_args,
+                config: start_configuration(adapter_argv, ::std::option::Option::Some(resolved)),
+            }
+        }
+        ::std::result::Result::Err(error) => {
+            let failure = startup_failed_message(&error);
+            PreparedRun::StartupFailed {
+                error,
+                failure,
+                human: stripped.flags.human,
+            }
+        }
+    }
+}
+
+/// Outcome of executing an invocation through `parley_vous::Adapter`.
+#[cfg(unix)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "generated StartupFailed variant carries structured CliError and StartupFailed payload"
+)]
+#[derive(::std::fmt::Debug)]
+pub enum RunOutcome {
+    /// Parley-vous handled discovery (`--schema`, `--help`, `-h`) or ran the handler.
+    Handled(::parley_vous::HandledRun),
+    /// Standalone `--version` was requested; no handler ran and no receipt was written.
+    Version { version: &'static str, status: u8 },
+    /// Invalid argv was rejected before startup (`exit 3`, `parley-vous.startup.failed`).
+    StartupFailed {
+        error: CliError,
+        failure: ::parley_vous::messages::StartupFailed,
+        status: u8,
+        stderr_refused: bool,
+    },
+}
+
+#[cfg(unix)]
+impl RunOutcome {
+    /// Exit status for the process (`3` on startup failure, `4` if a run remained open or
+    /// writing `startup.failed` to stderr failed).
+    pub fn exit_status(&self) -> u8 {
+        match self {
+            Self::Handled(handled) => handled
+                .end
+                .as_ref()
+                .and_then(|end| end.status)
+                .or(handled.start.status)
+                .and_then(|status| u8::try_from(status).ok())
+                .unwrap_or(4),
+            Self::Version { status, .. } => *status,
+            Self::StartupFailed {
+                status,
+                stderr_refused,
+                ..
+            } => {
+                if *stderr_refused {
+                    4
+                } else {
+                    *status
+                }
+            }
+        }
+    }
+}
+
+/// Parse `argv` once, handle discovery or startup failure without running the handler,
+/// and dispatch valid typed `CliArgs` through `parley_vous::Adapter::run` with
+/// `StartConfiguration.resolved` populated.
+#[cfg(unix)]
+pub fn run_with_adapter(
+    adapter: &mut ::parley_vous::Adapter,
+    tool: &::parley_vous::bridge::ToolDeclaration,
+    argv: &[::std::string::String],
+    handler: impl ::std::ops::FnOnce(
+        &mut ::parley_vous::Adapter,
+        u32,
+        &'static Command,
+        CliArgs,
+    ) -> ::std::result::Result<u8, ::parley_vous::AdapterError>,
+) -> ::std::result::Result<RunOutcome, ::parley_vous::AdapterError> {
+    match prepare_run(argv) {
+        PreparedRun::Discovery { config } => {
+            let handled = adapter.run(tool, &config, |_api, _run| ::std::result::Result::Ok(0))?;
+            ::std::result::Result::Ok(RunOutcome::Handled(handled))
+        }
+        PreparedRun::Version { version } => {
+            ::std::result::Result::Ok(RunOutcome::Version { version, status: 0 })
+        }
+        PreparedRun::Invoke {
+            command,
+            args,
+            config,
+        } => {
+            let handled =
+                adapter.run(tool, &config, |api, run| handler(api, run, command, args))?;
+            ::std::result::Result::Ok(RunOutcome::Handled(handled))
+        }
+        PreparedRun::StartupFailed {
+            error,
+            mut failure,
+            human,
+        } => {
+            let (_, host) = adapter.wire();
+            failure.t = ::parley_vous::port::Clock::wall(host.clock).get();
+            let line = if human {
+                ::std::format!("{}: {}\n", failure.code, failure.problem)
+            } else {
+                let mut json = ::serde_json::to_string(&failure)?;
+                json.push('\n');
+                json
+            };
+            let stderr_refused = ::parley_vous::port::Streams::write(
+                host.streams,
+                ::parley_vous::port::StreamName::Stderr,
+                line.as_bytes(),
+            )
+            .is_err();
+            ::std::result::Result::Ok(RunOutcome::StartupFailed {
+                error,
+                failure,
+                status: 3,
+                stderr_refused,
+            })
+        }
     }
 }
