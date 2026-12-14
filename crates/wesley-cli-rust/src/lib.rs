@@ -3,6 +3,7 @@
 #![deny(clippy::print_stdout, clippy::print_stderr)]
 
 mod parser_emit;
+mod results_emit;
 mod types_emit;
 mod usage_emit;
 
@@ -110,6 +111,16 @@ pub fn emit(canon: &CanonV1, target: Target) -> Result<String, Error> {
         source.push_str(include_str!("native.rs.in"));
     }
     Ok(source)
+}
+
+/// Render `std`-only Rust result structs, reachable nested objects and enums,
+/// and canonical `ResultRef` identity constants from an existing canonical model.
+///
+/// # Errors
+/// Returns an error if `canon` fails validation or contains an invalid or
+/// colliding Rust identifier.
+pub fn emit_result_types(canon: &CanonV1) -> Result<String, Error> {
+    results_emit::emit_result_types(canon)
 }
 
 fn check(command: &CommandSpec, target: Target) -> Result<(), Error> {
