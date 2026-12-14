@@ -1,0 +1,90 @@
+---
+title: Wesley CLI feature matrix
+subtitle: Verified capability status across the Canon, lowering, shared schemas, language emitters, Parley-vous integrations, and conformance corpus
+summary: Source-cited living reference comparing implemented, partial, mock-only, unsupported, and excluded capabilities across every layer and wesley-cli-* language target.
+type: reference
+audience: Wesley CLI maintainers and target emitter authors
+visibility: public
+authors: [James Ross, Gemini 4 Neon]
+created: 2026-12-14T09:10:00-08:00
+updated: 2026-12-14T09:10:00-08:00
+related: [../../README.md, ../README.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#56]
+---
+
+# Wesley CLI feature matrix
+
+This living reference records the verified capability status of every layer in the Wesley CLI compiler pipeline on `main` (verified at baseline commit `d1b0b5e`). Every status claim cites the source files and tests that witness it; a capability is marked **Implemented** only when automated tests exercise the real behavior.
+
+## Status legend
+
+Each cell in the matrices below uses one of the six status labels defined in Table 1.
+
+| Status | Meaning |
+| --- | --- |
+| **Implemented** | Supported and verified by automated tests against real behavior. |
+| **Partial** | Subset implemented, or implemented with a documented limitation or divergence noted in the cell. |
+| **Mock-only** | Code exists, but its integration test uses a test double instead of the real pinned dependency. |
+| **Unsupported** | Explicitly rejected at compile/generation time or not yet implemented. |
+| **Excluded** | Intentionally outside the `cli/v1` semantic profile per [RFC 0001](https://github.com/flyingrobots/wesley/blob/main/docs/rfc/0001-wesley-cli.md) and [ADR 0001](https://github.com/flyingrobots/wesley/blob/main/docs/adr/ADR-0001-adopt-wesley-cli-canon.md). |
+| **N/A** | Responsibility belongs to another layer of the pipeline. |
+
+_Table 1. Status labels used in the Wesley CLI feature matrices._
+
+Never mark a capability **Implemented** solely because a type, flag, or code path exists; link the passing test or corpus vector that proves it.
+
+## Core pipeline and language emitter matrix
+
+Table 2 compares the shared compiler layers alongside a dedicated column for every `wesley-cli-*` language emitter in the workspace (`wesley-cli-typescript` and `wesley-cli-rust`), plus their optional Parley-vous integrations and `corpus/cli-v1` conformance coverage.
+
+| Capability | Canon (`wesley-cli-canon`) | Lowering (`wesley-cli-lowering`) | Shared Schema (`wesley-cli-schema`) | `wesley-cli-typescript` | `wesley-cli-rust` | TS Parley-vous (`--parley-vous`) | Rust Parley-vous (`--parley-vous`) | Conformance (`corpus/cli-v1`) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Multi-word and nested commands | Implemented (`canon.rs`, `validator.rs`) | Implemented (`directives.rs`, `tests/lowering.rs`) | Implemented (`args.rs`, `tests/schema_emission.rs`) | Implemented (`parser_emit.rs`, `tests/emit_typescript.rs`) | Unsupported (rejected in `lib.rs`) | Implemented via base parser (`parley_emit.rs`) | Unsupported (blocked by base check) | Implemented (`qw-argv.json`; TS only) |
+| Required and optional positionals | Implemented (`PositionalSpec`, `command_fields.rs`) | Implemented (`directives.rs`, `lib.rs`) | Implemented (`args.rs`) | Implemented (`parser_emit.rs`) | Unsupported (rejected in `lib.rs`) | Implemented via base parser | Unsupported | Implemented (`qw-argv.json`; TS only) |
+| Variadic rest positionals | Implemented (`PositionalSpec.rest`, `command_fields.rs`) | Implemented (`directives.rs`) | Implemented (`minItems: 1`, `args.rs`) | Implemented (`parser_emit.rs`) | Unsupported (rejected in `lib.rs`) | Implemented via base parser | Unsupported | Implemented (`qw-argv.json`; TS only) |
+| Long flags and short aliases | Implemented (`FlagSpec`, `command_fields.rs`) | Implemented (`directives.rs`, `lib.rs`) | Implemented (`args.rs`) | Implemented (`parser_emit.rs`) | Partial (`--human` only, no short alias; `lib.rs`) | Implemented via base parser | Partial (`--human` only) | Implemented (`qw-argv.json`; TS only) |
+| Boolean switches (`Boolean`, `Boolean! = false`) | Implemented (`command_fields.rs`) | Implemented (`types.rs`) | Implemented (`const: true` for optional; `args.rs`) | Implemented (`parser_emit.rs`) | Partial (only `Boolean! = false` `--human`; allows repeats and `--humanize`, diverging from RFC 0001 §4.2) | Strips writer flags before `--` (`parley_emit.rs`) | Partial (`--human`, `--humanize`) | Implemented (`qw-argv.json`; TS only) |
+| Value-bearing options and `--flag=value` | Implemented (`FlagSpec`) | Implemented (`lib.rs`) | Implemented (`args.rs`) | Implemented (`parser_emit.rs`) | Unsupported (rejected in `lib.rs`) | Implemented via base parser | Unsupported | Implemented (`qw-argv.json`; TS only) |
+| Repeated list options | Implemented (`ArgType.list`, `command_fields.rs`) | Implemented (`types.rs`) | Implemented (`minItems: 1`, `args.rs`) | Implemented (`parser_emit.rs`) | Unsupported (rejected in `lib.rs`) | Implemented via base parser | Unsupported | Implemented (`numeric-and-list-argv.json`; TS only) |
+| Default values (`String`, `Int`, `Enum`, `Boolean! = false`) | Implemented (`FlagDefault`, `command_fields.rs`) | Implemented (`types.rs`) | Implemented (`default` metadata only; `args.rs`) | Implemented (post-scan materialization; `parser_emit.rs`) | Partial (`--human` false default only) | Implemented via base parser | Partial | Implemented (`qw-argv.json`, `numeric-and-list-argv.json`; TS only) |
+| Mutually exclusive groups (`@exclusive`) | Implemented (`ExclusiveGroupSpec`, `command_fields.rs`) | Implemented (`directives.rs`) | Implemented (pairwise `allOf`/`not`/`required`; `args.rs`) | Implemented (`parser_emit.rs`) | Unsupported (rejected in `lib.rs`) | Implemented via base parser | Unsupported | Implemented (`qw-argv.json`; TS only) |
+| `--` delimiter, negative Ints, strict i32, duplicate and missing-value diagnostics | N/A (profile `cli/v1`) | N/A | i32 bounds (`args.rs`) | Implemented (all 12 RFC 0001 codes; `parser_emit.rs`) | Unsupported (returns `Option<(&Command, bool)>`, no diagnostics) | Routes invalid parse to `resolved` throw (exit 3) | Unsupported | Implemented (all 12 codes in `qw-argv.json` and `numeric-and-list-argv.json`; TS only) |
+| Types: `String`, `Int` (i32), `Boolean`, `Enum`, lists, optional | Implemented (`ScalarKind`, `ArgType`, `TypeDef`, `TypeRef`) | Implemented (`types.rs`) | Implemented (`args.rs`, `results.rs`) | Implemented (`types_emit.rs`, `tests/emit_typescript.rs`) | Unsupported (no arg, enum, or result types emitted) | Uses `cli.types.ts` | Unsupported | Implemented (`qw-payloads.json`; schema and TS/Zod) |
+| Typed invocation union and versioned result structs | Implemented (`CommandSpec.args_type`, `ResultSpec`, `TypeDef`) | Implemented (`lib.rs`, `types.rs`) | Implemented (`invocation` `oneOf`, `results` with `$defs`) | Implemented (`CliArgs`, `CliAction`, result interfaces) | Partial (`ResultRef` constants only; no structs or enums) | Uses `cli.types.ts` and `resultSchemas` | Partial (`ResultRef` and schema callback only) | Implemented (`qw-payloads.json`; TS/Zod/schema) |
+| Help, usage, `--version`, and `--help`/`-h` | Metadata (`tool.version`, `intent`, `description`) | Partial (`tool.description` and enum value descriptions currently `None` in `directives.rs` and `types.rs`) | N/A | Implemented (`renderUsage`, help and version actions; `usage_emit.rs`) | Unsupported (generator binary has `--help`/`--schema`; generated module has none) | Short-circuits help and version; delegates `--schema` | Delegates `--help` and `--schema` to `Bridge::start` | Implemented (`qw-usage.json`; TS only) |
+| Schema integration and payload/envelope separation | Implemented (`ResultRef`, `ResultSpec`) | Implemented (`@cliResult`) | Implemented (payload-only Draft 2020-12; `results.rs`) | Implemented (`cli.schemas.ts`; optional `cli.zod.ts` verified vs `zod@4.6.7` in `tests/emit_zod.rs`) | Unsupported (generated module embeds no schemas) | Passes `resultSchemas` to `parleyTool` | Partial (caller supplies schema callback; checks `_schema.const` in `native.rs.in`) | Implemented (`qw-payloads.json` and Draft 2020-12 meta-validation) |
+| Command effect metadata (`network`, `idempotent`) | Implemented (`CommandSpec`) | Implemented (`directives.rs`) | N/A | Emitted in `parleyTool` (`parley_emit.rs`) | Partial (`network: true` rejected in `lib.rs`; `idempotent` emitted) | Emits `network` and `idempotent`; hardcodes `reads: []`, `writes: []` | Emits `idempotent` and `network: false`; takes `reads`/`writes` at runtime | Canon vectors only |
+| Extended Parley-vous metadata (`reads`, `writes`, `secrets`, `errors`, `retention`) | Excluded in `cli/v1` (RFC 0001 §3.1) | Excluded in `cli/v1` | N/A | N/A | N/A | Hardcodes `retention: { count: 50 }`, `reads: []`, `writes: []`; omits `secrets` | Takes `reads`/`writes` at runtime; hardcodes `secrets: []`, `errors: None`, `retention: None` | Not covered |
+| Parley-vous integration witness (real pinned writer) | N/A | N/A | N/A | N/A | N/A | **Mock-only** (`tests/emit_typescript.rs` uses local mock `install_mock_parley_vous`) | Implemented (narrow subset; `tests/native` pinned to real `parley-vous` `e540b32` on Rust 1.100) | Not in shared corpus |
+| Provenance, digests, atomic staging, and stale checks | `fingerprint_v1` (JCS SHA-256; `jcs.rs`) | N/A | Deterministic output | Implemented (`cli.provenance.json`, atomic staging, scoped stale cleanup; `provenance.rs`, `tests/provenance.rs`) | Partial (`FINGERPRINT` const and single-file atomic `-o`; no manifest or stale check) | Base files byte-identical across all four modes (`tests/provenance.rs`) | Repeatable single-file output (`tests/generator.rs`) | Canon digest vectors in `corpus/cli-v1/manifest.json` |
+| Generator CLI binary | N/A | Library-only | Library-only | Unsupported (library-only; no binary) | Implemented (`wesley-cli-rust` binary; `main.rs`, `schemas/message.json`) | N/A | `--parley-vous` flag on `wesley-cli-rust` | N/A |
+
+_Table 2. Verified capability status across the core compiler layers and every `wesley-cli-*` language emitter on `main` (`d1b0b5e`)._
+
+The shared semantic compiler (`wesley-cli-canon`, `wesley-cli-lowering`, `wesley-cli-schema`) and `wesley-cli-typescript` already cover the full `cli/v1` specification, whereas `wesley-cli-rust` currently covers only a narrow single-word local-command subset.
+
+## Conformance corpus execution matrix
+
+Table 3 tracks which crates actually execute each artifact group in `corpus/cli-v1/manifest.json` (`corpusVersion: "1.0.0"`), preserving the distinction between untested and passing.
+
+| Corpus artifact group | Count | `wesley-cli` (`corpus_cli_v1.rs`) | `wesley-cli-schema` | `wesley-cli-typescript` | `wesley-cli-rust` |
+| --- | --- | --- | --- | --- | --- |
+| `canon/positive/*.canon.json` | 3 | Passing (all 3: schema, strict decode, JCS, SHA-256) | Own copy of `qw.canon.json` | Passing (`qw`, `numeric-and-list`; `qw-reordered` untested) | Untested (contracts rejected) |
+| `canon/negative/*.json` | 18 | Passing (all 18) | Own invalid-canon test | Not run directly | Untested |
+| `argv/qw-argv.json` | 40 | Structural check only | N/A | Passing (40/40 in Bun and Node) | Untested (0/40) |
+| `argv/numeric-and-list-argv.json` | 10 | Structural check only | N/A | Passing (10/10 in Bun and Node) | Untested (0/10) |
+| `usage/qw-usage.json` | 4 nodes | Structural check only | N/A | Passing (4/4 in Bun and Node) | Untested (0/4) |
+| `payloads/qw-payloads.json` | 13 | Passing (all 13 via `wesley-cli-schema`) | Passing (via `corpus_cli_v1.rs`) | Partial (2 result vectors in `emit_zod.rs`; args/invocation hardcoded separately) | Untested (0/13) |
+
+_Table 3. Current execution coverage of `corpus/cli-v1` artifacts by crate._
+
+Closing the Rust conformance gap and adding a cross-emitter differential harness will turn `corpus/cli-v1` into the shared behavioral oracle for both TypeScript and Rust.
+
+## Adding a new `wesley-cli-<target>` column
+
+Every new language backend (`wesley-cli-python`, `wesley-cli-go`, and future targets) MUST add its own column to Table 2 and Table 3 in the same pull request that introduces the crate. Follow three rules to keep the matrix trustworthy:
+
+1. Consume validated `wesley_cli_canon::CanonV1` as the sole semantic input and `wesley_cli_schema::emit_schemas` as the sole JSON Schema source; never re-parse GraphQL SDL or re-interpret L1 directives.
+2. Mark every unimplemented `cli/v1` capability **Unsupported** until the target fails closed on unsupported contracts and passes the corresponding `corpus/cli-v1` vectors.
+3. Cite the exact test file or corpus runner that verifies each **Implemented** cell, and label any test double **Mock-only** until a real pinned integration witness replaces it.
+
+Updating this page in the same pull request as each capability change keeps the matrix accurate for downstream consumers and future emitter authors.

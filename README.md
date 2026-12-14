@@ -7,7 +7,7 @@
 
 A language-neutral CLI semantic compiler, conformance corpus and native target emitters over [Wesley](https://github.com/flyingrobots/wesley) L1 IR.
 
-Implements [RFC 0001 — Wesley CLI Canon](https://github.com/flyingrobots/wesley/blob/main/docs/rfc/0001-wesley-cli.md) and [ADR 0001](https://github.com/flyingrobots/wesley/blob/main/docs/adr/ADR-0001-adopt-wesley-cli-canon.md).
+Implements [RFC 0001 — Wesley CLI Canon](https://github.com/flyingrobots/wesley/blob/main/docs/rfc/0001-wesley-cli.md) and [ADR 0001](https://github.com/flyingrobots/wesley/blob/main/docs/adr/ADR-0001-adopt-wesley-cli-canon.md). See the [living feature matrix](docs/topics/feature-matrix/README.md) for verified capability status across every compiler layer and `wesley-cli-*` target.
 
 ## Packages
 
