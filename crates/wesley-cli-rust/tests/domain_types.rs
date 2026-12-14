@@ -199,6 +199,7 @@ schema @cliTool(name: "bad", version: "1.0.0", intent: "Collision test") {
 type Query { _cli: Boolean }
 directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
 directive @cliCommand(name: String!, intent: String!, idempotent: Boolean!, network: Boolean!, emits: [String!]! = []) on INPUT_OBJECT
+directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
 
 input CliArgs @cliCommand(name: "run", intent: "Collides with CliArgs", idempotent: true, network: false) {
   ok: Boolean! = false @flag(name: "--ok")
@@ -210,5 +211,29 @@ input CliArgs @cliCommand(name: "run", intent: "Collides with CliArgs", idempote
     assert!(
         matches!(err, Error::InvalidIdentifier { ref name, .. } if name == "CliArgs"),
         "expected InvalidIdentifier for CliArgs, got {err:?}"
+    );
+
+    // Snake_case field collision (fooBar vs foo_bar) must fail closed.
+    let field_collision_sdl = r#"
+schema @cliTool(name: "bad2", version: "1.0.0", intent: "Field collision") {
+  query: Query
+}
+type Query { _cli: Boolean }
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(name: String!, intent: String!, idempotent: Boolean!, network: Boolean!, emits: [String!]! = []) on INPUT_OBJECT
+directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
+
+input RunArgs @cliCommand(name: "run", intent: "Colliding fields", idempotent: true, network: false) {
+  fooBar: String @flag(name: "--foo-bar")
+  foo_bar: String @flag(name: "--foo-bar-alt")
+}
+"#;
+    let fc_ir = wesley_core::lower_schema_sdl(field_collision_sdl).expect("lower fc sdl");
+    let fc_canon = wesley_cli_lowering::lower_ir(&fc_ir).expect("lower fc ir");
+    let fc_err =
+        emit_domain_types(&fc_canon).expect_err("snake_case field collision must fail closed");
+    assert!(
+        matches!(fc_err, Error::InvalidIdentifier { .. }),
+        "expected InvalidIdentifier for field collision, got {fc_err:?}"
     );
 }
