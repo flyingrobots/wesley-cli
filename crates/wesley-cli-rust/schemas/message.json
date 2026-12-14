@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wesley-cli-rust:message:1.0.0",
+  "type": "object",
+  "required": ["_schema", "event", "message"],
+  "properties": {
+    "_schema": { "const": { "id": "wesley-cli-rust.message", "version": "1.0.0" } },
+    "event": { "enum": ["help", "schema", "error"] },
+    "message": { "type": "string", "minLength": 1 },
+    "schema": { "type": "object" }
+  },
+  "if": { "properties": { "event": { "const": "schema" } } },
+  "then": { "required": ["schema"] },
+  "else": { "not": { "required": ["schema"] } },
+  "additionalProperties": false
+}
