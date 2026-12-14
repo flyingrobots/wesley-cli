@@ -238,28 +238,60 @@ pub fn write_rust_outputs_atomic(
     }
 
     // Existing directory: preserve unrelated user files, clean only stale files owned by a
-    // previous verified manifest, and atomically replace each staged file via rename.
-    let previous_owned = read_previous_owned_paths(out_dir);
+    // previous verified manifest whose on-disk contents still match, and roll back any moved
+    // files if publication fails partway through.
+    let previous_owned = read_previous_owned_entries(out_dir);
     let new_owned: BTreeSet<&str> = entries.iter().map(|(path, _)| *path).collect();
 
+    let backup_dir = stage_dir.join(".backup");
+    let mut installed: Vec<(PathBuf, Option<PathBuf>)> = Vec::new();
+
     let publish_result = (|| -> Result<(), Error> {
-        for (rel_path, _) in &entries {
-            fs::rename(stage_dir.join(rel_path), out_dir.join(rel_path))?;
+        fs::create_dir(&backup_dir)?;
+        let mut publish_paths: Vec<&str> = entries.iter().map(|(path, _)| *path).collect();
+        publish_paths.push(PROVENANCE_MANIFEST_FILENAME);
+
+        for (idx, rel_path) in publish_paths.iter().enumerate() {
+            let dest = out_dir.join(rel_path);
+            let backup = if dest.is_file() {
+                let backup_path = backup_dir.join(format!("{idx}.bak"));
+                fs::rename(&dest, &backup_path)?;
+                Some(backup_path)
+            } else {
+                None
+            };
+            if let Err(err) = fs::rename(stage_dir.join(rel_path), &dest) {
+                if let Some(backup_path) = backup {
+                    let _ = fs::rename(backup_path, &dest);
+                }
+                return Err(Error::Io(err));
+            }
+            installed.push((dest, backup));
         }
-        fs::rename(
-            stage_dir.join(PROVENANCE_MANIFEST_FILENAME),
-            out_dir.join(PROVENANCE_MANIFEST_FILENAME),
-        )?;
-        for old_path in previous_owned {
-            if !new_owned.contains(old_path.as_str()) {
-                let candidate = out_dir.join(&old_path);
-                if candidate.is_file() {
+
+        for old_entry in previous_owned {
+            if !new_owned.contains(old_entry.path.as_str()) {
+                let candidate = out_dir.join(&old_entry.path);
+                if candidate.is_file()
+                    && let Ok(disk_bytes) = fs::read(&candidate)
+                    && u64::try_from(disk_bytes.len()).ok() == Some(old_entry.bytes)
+                    && sha256_hex(&disk_bytes) == old_entry.sha256
+                {
                     fs::remove_file(candidate)?;
                 }
             }
         }
         Ok(())
     })();
+
+    if publish_result.is_err() {
+        for (dest, backup) in installed.into_iter().rev() {
+            let _ = fs::remove_file(&dest);
+            if let Some(backup_path) = backup {
+                let _ = fs::rename(backup_path, &dest);
+            }
+        }
+    }
 
     let _ = fs::remove_dir_all(&stage_dir);
     publish_result
@@ -374,7 +406,7 @@ fn verify_manifest_against_entries(
     Ok(())
 }
 
-fn read_previous_owned_paths(dir: &Path) -> Vec<String> {
+fn read_previous_owned_entries(dir: &Path) -> Vec<RustProvenanceOutputEntry> {
     let manifest_path = dir.join(PROVENANCE_MANIFEST_FILENAME);
     let Ok(raw) = fs::read_to_string(manifest_path) else {
         return Vec::new();
@@ -400,7 +432,7 @@ fn read_previous_owned_paths(dir: &Path) -> Vec<String> {
             return Vec::new();
         }
         prev_path = Some(entry.path.clone());
-        owned.push(entry.path);
+        owned.push(entry);
     }
     owned
 }

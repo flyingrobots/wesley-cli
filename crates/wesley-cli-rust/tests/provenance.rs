@@ -482,3 +482,66 @@ fn emit_to_dir_does_not_delete_files_listed_in_unverified_prior_manifest() {
         b"// not owned\n"
     );
 }
+
+#[test]
+fn emit_to_dir_preserves_modified_stale_file_and_rolls_back_on_manifest_failure() {
+    // 1. Modified stale file listed in a verified prior manifest must NOT be deleted.
+    let parent = TempDirGuard::new("modified-stale-and-rollback");
+    let out_dir = parent.path().join("out");
+    fs::create_dir_all(&out_dir).expect("create out dir");
+
+    let stale_path = out_dir.join("legacy.rs");
+    fs::write(&stale_path, b"// user edited content\n").expect("write edited stale file");
+    let prior_manifest = format!(
+        r#"{{
+  "manifestVersion": "{PROVENANCE_MANIFEST_VERSION}",
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "canonFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "emitter": {{ "name": "wesley-cli-rust", "version": "0.1.0-alpha.1" }},
+  "modes": {{ "parleyVous": false }},
+  "outputs": [
+    {{
+      "path": "legacy.rs",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "bytes": 23
+    }}
+  ]
+}}
+"#
+    );
+    fs::write(out_dir.join(PROVENANCE_MANIFEST_FILENAME), prior_manifest)
+        .expect("write prior manifest");
+
+    let canon = load_canon("canon/positive/qw.canon.json");
+    emit_to_dir(
+        &canon,
+        Target::Standalone,
+        &out_dir,
+        &RustProvenanceMetadata::default(),
+    )
+    .expect("emit over modified stale file");
+    assert_eq!(
+        fs::read(&stale_path).expect("modified stale file must survive"),
+        b"// user edited content\n"
+    );
+
+    // 2. If manifest publication fails (e.g., cli.provenance.json is a directory), prior cli.rs is restored.
+    let rollback_dir = parent.path().join("rollback");
+    fs::create_dir_all(rollback_dir.join(PROVENANCE_MANIFEST_FILENAME))
+        .expect("create blocking manifest dir");
+    fs::write(rollback_dir.join("cli.rs"), b"// previous module\n").expect("write prior cli.rs");
+
+    let err = emit_to_dir(
+        &canon,
+        Target::Standalone,
+        &rollback_dir,
+        &RustProvenanceMetadata::default(),
+    )
+    .expect_err("manifest directory obstacle must fail");
+    assert!(matches!(err, wesley_cli_rust::Error::Io(_)));
+    assert_eq!(
+        fs::read(rollback_dir.join("cli.rs")).expect("prior cli.rs must be restored"),
+        b"// previous module\n"
+    );
+}
