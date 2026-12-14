@@ -110,7 +110,8 @@ fn main() {
         (CliDiagnostic::InvalidToken { token_index: 0 }, "cli.invalid_token"),
         (CliDiagnostic::MissingCommand { command_prefix: "" }, "cli.missing_command"),
         (CliDiagnostic::UnknownCommand { command_prefix: "", token_index: 0 }, "cli.unknown_command"),
-        (CliDiagnostic::UnexpectedControl { command: "install", token_index: 1 }, "cli.unexpected_control"),
+        (CliDiagnostic::UnexpectedControl { command: Some("install"), command_prefix: None, token_index: 1 }, "cli.unexpected_control"),
+        (CliDiagnostic::UnexpectedControl { command: None, command_prefix: Some("warpspace"), token_index: 1 }, "cli.unexpected_control"),
         (CliDiagnostic::UnknownOption { command: "install", token_index: 1 }, "cli.unknown_option"),
         (CliDiagnostic::DuplicateOption { command: "install", field: "quiet", token_index: 2, first_token_index: 1 }, "cli.duplicate_option"),
         (CliDiagnostic::MissingValue { command: "install", field: "root", token_index: 1 }, "cli.missing_value"),
@@ -171,6 +172,8 @@ directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
 input RunArgs @cliCommand(name: "run", intent: "Run with keyword fields", idempotent: true, network: false) {
   type: String @flag(name: "--type")
   match: Int! = 0 @flag(name: "--match")
+  impl: Boolean @flag(name: "--impl")
+  URLPath: String @flag(name: "--url-path")
 }
 "#;
     let ir = wesley_core::lower_schema_sdl(sdl).expect("lower sdl");
@@ -184,9 +187,13 @@ fn main() {
     let args = RunArgs {
         r#type: Some("x".to_owned()),
         r#match: 42,
+        r#impl: Some(true),
+        url_path: Some("/v1".to_owned()),
     };
     assert_eq!(args.r#type.as_deref(), Some("x"));
     assert_eq!(args.r#match, 42);
+    assert_eq!(args.r#impl, Some(true));
+    assert_eq!(args.url_path.as_deref(), Some("/v1"));
 }
 "#;
     compile_and_run_generated(&source, harness);
@@ -236,4 +243,98 @@ input RunArgs @cliCommand(name: "run", intent: "Colliding fields", idempotent: t
         matches!(fc_err, Error::InvalidIdentifier { .. }),
         "expected InvalidIdentifier for field collision, got {fc_err:?}"
     );
+}
+
+#[test]
+fn prelude_names_compile_and_primitives_or_collisions_fail_closed() {
+    // Prelude type name `Option` and snake_case type name `foo_bar` must compile cleanly under -Dwarnings.
+    let prelude_sdl = r#"
+schema @cliTool(name: "pre", version: "1.0.0", intent: "Prelude test") {
+  query: Query
+}
+type Query { _cli: Boolean }
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(name: String!, intent: String!, idempotent: Boolean!, network: Boolean!, emits: [String!]! = []) on INPUT_OBJECT
+directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
+
+enum Option { FAST FULL }
+input foo_bar @cliCommand(name: "run", intent: "Uses Option enum", idempotent: true, network: false) {
+  mode: Option @flag(name: "--mode")
+  dryRun: Boolean @flag(name: "--dry-run")
+}
+"#;
+    let pre_ir = wesley_core::lower_schema_sdl(prelude_sdl).expect("lower prelude sdl");
+    let pre_canon = wesley_cli_lowering::lower_ir(&pre_ir).expect("lower prelude ir");
+    let pre_src = emit_domain_types(&pre_canon).expect("prelude enum name should emit cleanly");
+    let pre_harness = r#"
+fn main() {
+    let args = domain::foo_bar {
+        mode: Some(domain::Option::Fast),
+        dry_run: Some(true),
+    };
+    assert_eq!(args.mode, Some(domain::Option::Fast));
+    assert_eq!(domain::Option::parse("FULL"), Some(domain::Option::Full));
+}
+"#;
+    compile_and_run_generated(&pre_src, pre_harness);
+
+    // Primitive type name `i32`, unescapable keyword `self`, enum variant collision, and CliArgs variant collision must fail closed.
+    let bad_cases = [
+        (
+            "primitive",
+            r#"
+schema @cliTool(name: "p", version: "1.0.0", intent: "Prim") { query: Query }
+type Query { _cli: Boolean }
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(name: String!, intent: String!, idempotent: Boolean!, network: Boolean!, emits: [String!]! = []) on INPUT_OBJECT
+directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
+input i32 @cliCommand(name: "run", intent: "Prim", idempotent: true, network: false) { x: String @flag(name: "--x") }
+"#,
+        ),
+        (
+            "unescapable_self",
+            r#"
+schema @cliTool(name: "p", version: "1.0.0", intent: "Self") { query: Query }
+type Query { _cli: Boolean }
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(name: String!, intent: String!, idempotent: Boolean!, network: Boolean!, emits: [String!]! = []) on INPUT_OBJECT
+directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
+input RunArgs @cliCommand(name: "run", intent: "Self", idempotent: true, network: false) { self: String @flag(name: "--self") }
+"#,
+        ),
+        (
+            "enum_variant_collision",
+            r#"
+schema @cliTool(name: "p", version: "1.0.0", intent: "Enum") { query: Query }
+type Query { _cli: Boolean }
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(name: String!, intent: String!, idempotent: Boolean!, network: Boolean!, emits: [String!]! = []) on INPUT_OBJECT
+directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
+enum Mode { FOO_BAR FooBar }
+input RunArgs @cliCommand(name: "run", intent: "Enum", idempotent: true, network: false) { mode: Mode @flag(name: "--mode") }
+"#,
+        ),
+        (
+            "cli_args_variant_collision",
+            r#"
+schema @cliTool(name: "p", version: "1.0.0", intent: "Cmd") { query: Query }
+type Query { _cli: Boolean }
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(name: String!, intent: String!, idempotent: Boolean!, network: Boolean!, emits: [String!]! = []) on INPUT_OBJECT
+directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
+input AArgs @cliCommand(name: "foo.bar", intent: "A", idempotent: true, network: false) { a: String @flag(name: "--a") }
+input BArgs @cliCommand(name: "foo-bar", intent: "B", idempotent: true, network: false) { b: String @flag(name: "--b") }
+"#,
+        ),
+    ];
+
+    for (label, sdl) in bad_cases {
+        let ir = wesley_core::lower_schema_sdl(sdl).expect("lower bad case");
+        let canon = wesley_cli_lowering::lower_ir(&ir).expect("lower ir");
+        let err = emit_domain_types(&canon).expect_err(label);
+        assert!(
+            matches!(err, Error::InvalidIdentifier { .. }),
+            "case {label}: expected InvalidIdentifier, got {err:?}"
+        );
+    }
 }
