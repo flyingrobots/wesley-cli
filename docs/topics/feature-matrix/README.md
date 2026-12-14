@@ -7,13 +7,13 @@ audience: Wesley CLI maintainers and target emitter authors
 visibility: public
 authors: [James Ross, Gemini 4 Neon]
 created: 2026-12-14T09:10:00-08:00
-updated: 2026-12-14T18:10:00-08:00
-related: [../../README.md, ../README.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#39, flyingrobots/wesley-cli#56]
+updated: 2026-12-14T18:20:00-08:00
+related: [../../README.md, ../README.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#39, flyingrobots/wesley-cli#42, flyingrobots/wesley-cli#43, flyingrobots/wesley-cli#56]
 ---
 
 # Wesley CLI feature matrix
 
-This living reference records the verified capability status of every layer in the Wesley CLI compiler pipeline on `main` (verified at baseline commit `6a5b252` plus `flyingrobots/wesley-cli#39`). Every status claim cites the source files and tests that witness it; a capability is marked **Implemented** only when automated tests exercise the real behavior.
+This living reference records the verified capability status of every layer in the Wesley CLI compiler pipeline on `main` (verified at baseline commit `6a5b252` plus `flyingrobots/wesley-cli#39` and `flyingrobots/wesley-cli#42`). Every status claim cites the source files and tests that witness it; a capability is marked **Implemented** only when automated tests exercise the real behavior.
 
 ## Status legend
 
@@ -51,11 +51,11 @@ Table 2 compares the shared compiler layers alongside a dedicated column for eve
 | Types: `String`, `Int` (i32), `Boolean`, `Enum`, lists, optional | Implemented (`ScalarKind`, `ArgType`, `TypeDef`, `TypeRef`) | Implemented (`types.rs`) | Implemented (`args.rs`, `results.rs`) | Implemented (`types_emit.rs`, `tests/emit_typescript.rs`) | Implemented (`types_emit.rs`, `results_emit.rs`, `tests/domain_types.rs`, `tests/result_types.rs`) | Uses `cli.types.ts` | Uses base Rust domain & result types + `to_resolved_json` (`parley_vous_emit.rs`) | Implemented (`qw-payloads.json`; schema, TS/Zod, and Rust) |
 | Typed invocation union and versioned result structs | Implemented (`CommandSpec.args_type`, `ResultSpec`, `TypeDef`) | Implemented (`lib.rs`, `types.rs`) | Implemented (`invocation` `oneOf`, `results` with `$defs`) | Implemented (`CliArgs`, `CliAction`, result interfaces) | Implemented (`CliArgs`, `CliAction`, result structs, `ResultRef`; `types_emit.rs`, `results_emit.rs`, `tests/generator.rs`) | Uses `cli.types.ts` and `resultSchemas` | Dispatches resolved `CliArgs` + canonical `ResultRef` (`run_with_adapter`, `tests/native`) | Implemented (`qw-payloads.json`; TS/Zod/schema/Rust) |
 | Help, usage, `--version`, and `--help`/`-h` | Metadata (`tool.version`, `intent`, `description`) | Partial (`tool.description` and enum value descriptions currently `None` in `directives.rs` and `types.rs`) | N/A | Implemented (`renderUsage`, help and version actions; `usage_emit.rs`) | Implemented (`render_usage`, help and version actions; `usage_emit.rs`, `tests/command_tree.rs`, `tests/generator.rs`) | Short-circuits help and version; delegates `--schema` | Delegates `--help`/`--schema` to `Adapter::run`; short-circuits `--version` (`native.rs.in`) | Implemented (`qw-usage.json`; TS and Rust) |
-| Schema integration and payload/envelope separation | Implemented (`ResultRef`, `ResultSpec`) | Implemented (`@cliResult`) | Implemented (payload-only Draft 2020-12; `results.rs`) | Implemented (`cli.schemas.ts`; optional `cli.zod.ts` verified vs `zod@4.6.7` in `tests/emit_zod.rs`) | Implemented (`INVOCATION_SCHEMA_JSON`, `COMMAND_ARG_SCHEMAS`, `RESULT_SCHEMAS`; `schemas_emit.rs`, `tests/schemas_emit.rs`, `tests/generator.rs`) | Passes `resultSchemas` to `parleyTool` | Implemented (`parley_vous_result_schema` + `_schema.const` check; `native.rs.in`, `tests/native`) | Implemented (`qw-payloads.json` and Draft 2020-12 meta-validation) |
+| Schema integration and payload/envelope separation | Implemented (`ResultRef`, `ResultSpec`) | Implemented (`@cliResult`) | Implemented (payload-only Draft 2020-12; `results.rs`) | Implemented (`cli.schemas.ts`; optional `cli.zod.ts` verified vs `zod@4.6.7` in `tests/emit_zod.rs`) | Implemented (`INVOCATION_SCHEMA_JSON`, `COMMAND_ARG_SCHEMAS`, `RESULT_SCHEMAS`; `schemas_emit.rs`, `tests/schemas_emit.rs`, `tests/generator.rs`) | Passes `resultSchemas` to `parleyTool` | Implemented (`parley_vous_result_schema` wire envelope + `_schema.const` check; `native.rs.in`, `tests/native`) | Implemented (`qw-payloads.json` and Draft 2020-12 meta-validation) |
 | Command effect metadata (`network`, `idempotent`) | Implemented (`CommandSpec`) | Implemented (`directives.rs`) | N/A | Emitted in `parleyTool` (`parley_emit.rs`) | Implemented (`network` and `idempotent` on `Command`; `lib.rs`, `tests/generator.rs`) | Emits `network` and `idempotent`; hardcodes `reads: []`, `writes: []` | Emits `network` and `idempotent` from Canon; takes `reads`/`writes` via `CommandPolicy` (`tests/native`) | Canon vectors only |
 | Extended Parley-vous metadata (`reads`, `writes`, `secrets`, `errors`, `retention`) | Excluded in `cli/v1` (RFC 0001 §3.1) | Excluded in `cli/v1` | N/A | N/A | N/A | Hardcodes `retention: { count: 50 }`, `reads: []`, `writes: []`; omits `secrets` | Application-supplied via `CommandPolicy` & `tool_declaration` (`reads`, `writes`, `secrets`, `errors`, `retention`; `tests/native`) | Not covered |
 | Parley-vous integration witness (real pinned writer) | N/A | N/A | N/A | N/A | N/A | Implemented (real pinned `parley-vous/write` `e540b32` in Bun, Node, and strict `tsc`; `tests/emit_typescript.rs`) | Implemented (full `cli/v1` resolved adapter; `tests/native` pinned to real `parley-vous` `e540b32` on Rust 1.100) | Not in shared corpus |
-| Provenance, digests, atomic staging, and stale checks | `fingerprint_v1` (JCS SHA-256; `jcs.rs`) | N/A | Deterministic output | Implemented (`cli.provenance.json`, atomic staging, scoped stale cleanup; `provenance.rs`, `tests/provenance.rs`) | Implemented (`cli.provenance.json`, atomic staging, scoped stale cleanup; `provenance.rs`, `tests/provenance.rs`; offline stale check tracked in `#43`) | Base files byte-identical across all four modes (`tests/provenance.rs`) | Base module preserved verbatim + repeatable output (`tests/generator.rs`) | Canon digest vectors in `corpus/cli-v1/manifest.json` |
+| Provenance, digests, atomic staging, and stale checks | `fingerprint_v1` (JCS SHA-256; `jcs.rs`) | N/A | Deterministic output | Implemented (`cli.provenance.json`, atomic staging, scoped stale cleanup; `provenance.rs`, `tests/provenance.rs`) | Implemented (`cli.provenance.json`, atomic staging, scoped stale cleanup, offline `check_dir`, clean-dir repeatability; `provenance.rs`, `tests/provenance.rs`) | Base files byte-identical across all four modes (`tests/provenance.rs`) | Base module preserved verbatim + repeatable output (`tests/generator.rs`, `tests/provenance.rs`) | Canon digest vectors in `corpus/cli-v1/manifest.json` |
 | Generator CLI binary | N/A | Library-only | Library-only | Unsupported (library-only; no binary) | Implemented (`wesley-cli-rust` binary; `main.rs`, `schemas/message.json`) | N/A | `--parley-vous` flag on `wesley-cli-rust` | N/A |
 
 _Table 2. Verified capability status across the core compiler layers and every `wesley-cli-*` language emitter._
@@ -66,18 +66,18 @@ The shared semantic compiler (`wesley-cli-canon`, `wesley-cli-lowering`, `wesley
 
 Table 3 tracks which crates actually execute each artifact group in `corpus/cli-v1/manifest.json` (`corpusVersion: "1.0.0"`), preserving the distinction between untested and passing.
 
-| Corpus artifact group | Count | `wesley-cli` (`corpus_cli_v1.rs`) | `wesley-cli-schema` | `wesley-cli-typescript` | `wesley-cli-rust` |
-| --- | --- | --- | --- | --- | --- |
-| `canon/positive/*.canon.json` | 3 | Passing (all 3: schema, strict decode, JCS, SHA-256) | Own copy of `qw.canon.json` | Passing (`qw`, `numeric-and-list`; `qw-reordered` untested) | Passing (3/3 in `tests/corpus_conformance.rs`, including byte-identical `qw` vs `qw-reordered` standalone output) |
-| `canon/negative/*.json` | 18 | Passing (all 18) | Own invalid-canon test | Not run directly | Not run directly |
-| `argv/qw-argv.json` | 40 | Structural check only | N/A | Passing (40/40 in Bun and Node) | Passing (40/40 standalone in `tests/corpus_conformance.rs`) |
-| `argv/numeric-and-list-argv.json` | 10 | Structural check only | N/A | Passing (10/10 in Bun and Node) | Passing (10/10 standalone in `tests/corpus_conformance.rs`) |
-| `usage/qw-usage.json` | 4 nodes | Structural check only | N/A | Passing (4/4 in Bun and Node) | Passing (4/4 standalone in `tests/corpus_conformance.rs`) |
-| `payloads/qw-payloads.json` | 13 | Passing (all 13 via `wesley-cli-schema`) | Passing (via `corpus_cli_v1.rs`) | Partial (2 result vectors in `emit_zod.rs`; args/invocation hardcoded separately) | Passing (13/13 standalone in `tests/corpus_conformance.rs`) |
+| Corpus artifact group | Count | `wesley-cli` (`corpus_cli_v1.rs`) | `wesley-cli-schema` | `wesley-cli-typescript` | `wesley-cli-rust` | Differential (`differential_conformance.rs`) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `canon/positive/*.canon.json` | 3 | Passing (all 3: schema, strict decode, JCS, SHA-256) | Own copy of `qw.canon.json` | Passing (`qw`, `numeric-and-list`; `qw-reordered` untested) | Passing (3/3 in `tests/corpus_conformance.rs`, including byte-identical `qw` vs `qw-reordered` standalone output) | `qw` and `numeric-and-list` executed side-by-side |
+| `canon/negative/*.json` | 18 | Passing (all 18) | Own invalid-canon test | Not run directly | Not run directly | N/A (validated by `corpus_cli_v1.rs`) |
+| `argv/qw-argv.json` | 40 | Structural check only | N/A | Passing (40/40 in Bun and Node) | Passing (40/40 standalone in `tests/corpus_conformance.rs`) | Passing (40/40; 0 divergences across Bun, Node, Rust) |
+| `argv/numeric-and-list-argv.json` | 10 | Structural check only | N/A | Passing (10/10 in Bun and Node) | Passing (10/10 standalone in `tests/corpus_conformance.rs`) | Passing (10/10; 0 divergences across Bun, Node, Rust) |
+| `usage/qw-usage.json` | 4 nodes | Structural check only | N/A | Passing (4/4 in Bun and Node) | Passing (4/4 standalone in `tests/corpus_conformance.rs`) | Passing (4/4; 0 divergences across Bun, Node, Rust) |
+| `payloads/qw-payloads.json` | 13 | Passing (all 13 via `wesley-cli-schema`) | Passing (via `corpus_cli_v1.rs`) | Partial (2 result vectors in `emit_zod.rs`; args/invocation hardcoded separately) | Passing (13/13 standalone in `tests/corpus_conformance.rs`) | Passing (13/13; 0 divergences plus exact TS/Rust schema JSON equality) |
 
-_Table 3. Current execution coverage of `corpus/cli-v1` artifacts by crate._
+_Table 3. Current execution coverage of `corpus/cli-v1` artifacts by crate and cross-emitter differential runner._
 
-Standalone `wesley-cli-rust` now executes the full `corpus/cli-v1` suite in `tests/corpus_conformance.rs`; adding a cross-emitter differential harness will turn `corpus/cli-v1` into the shared behavioral oracle for both TypeScript and Rust.
+The workspace differential conformance harness in `crates/wesley-cli/tests/differential_conformance.rs` executes all 67 behavioral vectors from `corpus/cli-v1/manifest.json` (50 argv vectors, 4 usage nodes, and 13 payload schema checks) across `wesley-cli-typescript` (Bun and Node) and standalone `wesley-cli-rust`, asserting exact JSON schema equality, 0 divergences, 0 failures, and 0 untested vectors alongside a calibrated fault-injection test.
 
 ## Adding a new `wesley-cli-<target>` column
 
