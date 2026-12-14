@@ -1,7 +1,7 @@
 # Wesley CLI
 
 > [!IMPORTANT]
-> Wesley CLI is a Wesley extension that compiles command-line parsers from Wesley schemas. TypeScript is the only target today; other languages are planned. The work happens in `wesley-cli-lowering`, `wesley-cli-schema` and `wesley-cli-typescript`. The `wesley-cli` crate itself only carries the shared format and profile identifiers.
+> Wesley CLI is a Wesley extension that compiles command-line parsers from Wesley schemas. It generates TypeScript parsers and Rust bindings for local commands. The work happens in `wesley-cli-lowering`, `wesley-cli-schema`, `wesley-cli-rust` and `wesley-cli-typescript`. The `wesley-cli` crate itself only carries the shared format and profile identifiers.
 >
 > None of these crates is the Wesley compiler. The compiler, which installs the `wesley` executable, is the [`wesley-bin`](https://github.com/flyingrobots/wesley/tree/main/crates/wesley-bin) crate. Versions of `wesley-cli` up to `0.4.0-alpha.2` on crates.io are old releases of that compiler.
 
@@ -13,9 +13,44 @@ Implements [RFC 0001 — Wesley CLI Canon](https://github.com/flyingrobots/wesle
 
 - `wesley-cli`: The `wesley.cli.canon/v1` format and `cli/v1` profile identifiers, and the conformance tests for `corpus/cli-v1/`.
 - `wesley-cli-lowering`: Semantic lowering from Wesley L1 IR to validated `wesley.cli.canon/v1` artifacts.
+- `wesley-cli-rust`: Rust module generator for local, single-word commands, with optional native Parley-vous declarations.
 - `wesley-cli-schema`: Shared JSON Schema Draft 2020-12 emitter from `wesley.cli.canon/v1`.
 - `wesley-cli-typescript`: Dependency-free ESM TypeScript emitter with optional `--zod` and `--parley-vous` modes, and provenance manifest emission.
 - `corpus/cli-v1/`: Language-neutral `cli/v1` conformance vectors.
+
+## Generate Rust bindings
+
+From the workspace root, run the generator on the [sample Wesley declaration](crates/wesley-cli-rust/tests/tool.graphql). The first command writes a standalone Rust module. The second adds native Parley-vous support.
+
+```sh
+cargo run --locked -p wesley-cli-rust -- crates/wesley-cli-rust/tests/tool.graphql -o target/commands.rs
+cargo run --locked -p wesley-cli-rust -- --parley-vous crates/wesley-cli-rust/tests/tool.graphql -o target/native.rs
+cargo test --locked -p wesley-cli-rust
+```
+
+_Listing 1. Generate both modules and run the tests, including compilation and execution of the standalone parser._
+
+Without `-o`, stdout contains one JSON line with `"event":"source"`. Decode the `source` field to recover the Rust module. Use `--human` or `--humanize` for raw Rust on stdout and prose diagnostics. With `-o FILE`, the generator writes raw Rust to the file and leaves stdout empty. Errors go to stderr and cause an unsuccessful exit. Use `--help` for usage or `--schema` for the [source, help and diagnostic message format](crates/wesley-cli-rust/schemas/message.json).
+
+### Use the module
+
+Generate into your application's `src/commands.rs` and declare `pub mod commands;`. The standalone output needs only the standard library. Pass the arguments after the executable name to `commands::parse(&args)`. It returns the selected command and a human-output boolean, or `None` for unsupported input. Use `commands::lookup(name)` for exact name matching during discovery. The application owns discovery, dispatch and I/O.
+
+Generation accepts local, single-word commands with no operands and at most one switch, `--human` declared as `Boolean! = false` with no short alias. On commands that declare the switch, `--humanize` is an alias and repeated switches are idempotent. The generator rejects network access, multi-word paths, positionals, exclusive groups and other flags.
+
+### Bind a native writer
+
+On Unix, the native output needs `serde_json` 1 and [Parley-vous at revision e540b32](https://github.com/flyingrobots/parley-vous/tree/e540b3217ae5bfba3bd0b7ad5826879e1b471ee4) with Rust 1.100 or later. The generator itself has no Parley-vous dependency.
+
+Run `cargo test --locked --manifest-path crates/wesley-cli-rust/tests/native/Cargo.toml` to compile the generated module against the pinned adapter. The fixture uses a separate workspace so the generator keeps its Rust 1.88 minimum.
+
+Call `command.declaration(reads, writes, commands::lifecycle(), schema)` on the selected command. Supply read and write paths as slices of strings. The callback receives each versioned `ResultRef` and returns `Some(serde_json::Value)` containing its JSON Schema. Each schema must set `/properties/_schema/const` to the exact object with that result's `id` and `version`. The writer owns the `parley-vous.` namespace.
+
+For a command without canonical results, `commands::summary(record)` can replace `commands::lifecycle()` with one private `DeclaredType` and its matching schema. Missing or mismatched schemas, altered commands and summaries that replace or reuse any command’s result ID return `None`. Pass the resulting `ToolDeclaration` to `Adapter::run` or serialize it for a bridge with custom streams. The application supplies the handler and writer configuration. The generated code checks result identity. The writer separately enforces its declaration and schema constraints.
+
+### Check regeneration
+
+Rerun the same command after changing the declaration. Compare the file with `wesley_cli_rust::generate(sdl, Target::Standalone)` or `Target::ParleyVous` in a drift test. For an existing canonical model use `wesley_cli_rust::emit(&canon, target)`. Both modes include the same canonical `FINGERPRINT` and command table.
 
 ## License
 

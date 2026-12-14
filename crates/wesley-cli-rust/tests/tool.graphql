@@ -1,0 +1,32 @@
+schema @cliTool(name: "sample", version: "1.2.3", intent: "Inspect a local record") {
+  query: Query
+}
+type Query { version: String! }
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(
+  name: String!
+  intent: String!
+  idempotent: Boolean!
+  network: Boolean!
+  emits: [String!]! = []
+) on INPUT_OBJECT
+directive @flag(name: String!) on INPUT_FIELD_DEFINITION
+directive @cliResult(id: String!, version: String!) on OBJECT
+input ViewArgs @cliCommand(
+  name: "view"
+  intent: "View a record"
+  idempotent: true
+  network: false
+) {
+  human: Boolean! = false @flag(name: "--human")
+}
+input CheckArgs @cliCommand(
+  name: "check"
+  intent: "Check a record"
+  idempotent: false
+  network: false
+  emits: ["CheckResult"]
+)
+type CheckResult @cliResult(id: "sample.check", version: "2.0.1") {
+  ok: Boolean!
+}
