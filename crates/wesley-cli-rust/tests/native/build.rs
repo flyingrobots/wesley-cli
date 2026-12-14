@@ -57,6 +57,7 @@ type WaitResult @cliResult(id: "gh-wait.pr.result", version: "1.0.0") {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo::rerun-if-changed=../tool.graphql");
+    println!("cargo::rerun-if-changed=../../../../examples/gh-wait/rust/cli.rs");
     let out = PathBuf::from(std::env::var("OUT_DIR")?);
 
     let module = generate(include_str!("../tool.graphql"), Target::ParleyVous)?;

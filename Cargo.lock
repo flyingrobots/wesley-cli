@@ -894,9 +894,11 @@ dependencies = [
  "sha2",
  "tempfile",
  "wesley-cli-canon",
+ "wesley-cli-lowering",
  "wesley-cli-rust",
  "wesley-cli-schema",
  "wesley-cli-typescript",
+ "wesley-core",
 ]
 
 [[package]]

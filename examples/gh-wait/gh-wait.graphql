@@ -1,0 +1,80 @@
+schema @cliTool(
+  name: "gh-wait"
+  version: "0.1.0"
+  intent: "Wait for GitHub pull request checks or reviews"
+) {
+  query: Query
+}
+
+type Query {
+  version: String!
+}
+
+directive @cliTool(name: String!, version: String!, intent: String!) on SCHEMA
+directive @cliCommand(
+  name: String!
+  intent: String!
+  idempotent: Boolean!
+  network: Boolean!
+  emits: [String!]! = []
+) on INPUT_OBJECT
+directive @pos(index: Int!, rest: Boolean = false) on INPUT_FIELD_DEFINITION
+directive @flag(name: String!, short: String) on INPUT_FIELD_DEFINITION
+directive @cliResult(id: String!, version: String!) on OBJECT
+
+"""Stream check runs for a pull request head commit until they settle."""
+input ChecksArgs @cliCommand(
+  name: "checks"
+  intent: "Wait for pull request checks to settle"
+  idempotent: false
+  network: true
+  emits: ["WaitSnapshot"]
+) {
+  url: String! @pos(index: 0)
+  head: String! @flag(name: "--head")
+  timeout: Int! = 1800 @flag(name: "--timeout")
+}
+
+"""Wait until the named reviewer submits a review for the pull request head commit."""
+input ReviewArgs @cliCommand(
+  name: "review"
+  intent: "Wait for a pull request review from a reviewer"
+  idempotent: false
+  network: true
+  emits: ["WaitSnapshot"]
+) {
+  url: String! @pos(index: 0)
+  by: String! @flag(name: "--by")
+  head: String! @flag(name: "--head")
+  timeout: Int! = 1800 @flag(name: "--timeout")
+}
+
+enum WaitOutcome {
+  WAITING
+  PASSED
+  FAILED
+  NO_SUCCESS
+  REVIEWED
+  SUPERSEDED
+  CLOSED
+  TIMEOUT
+  UNAVAILABLE
+  DISCONNECTED
+  INTERRUPTED
+}
+
+enum WaitTrigger {
+  ATTACH
+  EVENT
+  STOP
+}
+
+type WaitSnapshot @cliResult(id: "gh-wait.snapshot", version: "1.0.0") {
+  actual: String
+  count: Int!
+  head: String!
+  outcome: WaitOutcome!
+  pending: Int!
+  pr: String!
+  trigger: WaitTrigger!
+}
