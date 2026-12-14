@@ -444,13 +444,14 @@ fn emission_is_deterministic_across_reordered_canon() {
 
 #[test]
 fn special_characters_and_nested_defs_compile_and_match_shared_emitter() {
+    let stress = "Quotes \"here\", backslash \\ and raw \"# delimiter\nnewline — Ω";
     let raw = json!({
         "format": "wesley.cli.canon/v1",
         "profile": "cli/v1",
         "tool": {
             "name": "escape-check",
             "version": "1.0.0",
-            "intent": "Quotes \"here\", backslash \\ and raw \"# delimiter\nnewline — Ω"
+            "intent": stress
         },
         "commands": [
             {
@@ -458,6 +459,7 @@ fn special_characters_and_nested_defs_compile_and_match_shared_emitter() {
                 "path": ["run"],
                 "argsType": "RunArgs",
                 "intent": "Exercise escaping, nested $defs, exclusive groups, optional booleans, and i32 bounds",
+                "description": stress,
                 "idempotent": false,
                 "network": false,
                 "positionals": [
@@ -510,6 +512,7 @@ fn special_characters_and_nested_defs_compile_and_match_shared_emitter() {
                 "fields": [
                     {
                         "name": "note",
+                        "description": stress,
                         "type": { "kind": "SCALAR", "name": "String", "nullable": true }
                     }
                 ]
@@ -538,5 +541,31 @@ fn special_characters_and_nested_defs_compile_and_match_shared_emitter() {
         extracted.results[0].schema.get("$defs").is_some(),
         "expected nested $defs in RunResult schema: {}",
         extracted.results[0].schema
+    );
+    assert_eq!(
+        extracted.commands["run"]
+            .get("description")
+            .and_then(Value::as_str),
+        Some(stress),
+        "expected special-character stress string in extracted command schema"
+    );
+    assert_eq!(
+        extracted.results[0]
+            .schema
+            .pointer("/$defs/ChildNode/properties/note/description")
+            .and_then(Value::as_str),
+        Some(stress),
+        "expected special-character stress string in extracted result schema"
+    );
+}
+
+#[test]
+fn invalid_canon_is_rejected_by_emit_schemas_module() {
+    let mut canon = decode_strict_json(QW_CANON_JSON).unwrap();
+    canon.commands.clear();
+    let err = emit_schemas_module(&canon).expect_err("empty commands must fail closed");
+    assert!(
+        matches!(err, wesley_cli_rust::Error::SchemaEmission(_)),
+        "expected SchemaEmission error for invalid canon, got: {err:?}"
     );
 }
