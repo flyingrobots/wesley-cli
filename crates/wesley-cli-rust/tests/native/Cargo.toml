@@ -1,0 +1,17 @@
+# The writer requires Rust 1.100. Keep it outside the 1.88 generator workspace.
+[workspace]
+
+[package]
+name = "native-binding-test"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+license = "Apache-2.0"
+
+[build-dependencies]
+wesley-cli-rust = { path = "../.." }
+
+[dependencies]
+parley-vous = { git = "https://github.com/flyingrobots/parley-vous.git", rev = "e540b3217ae5bfba3bd0b7ad5826879e1b471ee4" }
+serde_json = "1"
