@@ -68,6 +68,19 @@ pub fn emit_domain_types(canon: &CanonV1) -> Result<String, Error> {
     types_emit::emit_domain_types(&canon)
 }
 
+/// Render a dependency-free Rust parser module (domain types, usage renderer,
+/// command-tree resolution, and control-action handling) from a canonical model.
+///
+/// # Errors
+/// Rejects invalid canon or identifiers that cannot be mapped injectively to Rust.
+pub fn emit_parser_module(canon: &CanonV1) -> Result<String, Error> {
+    let canon = wesley_cli_canon::validate_canon(canon)?;
+    Err(Error::Unsupported(
+        canon.tool.name,
+        "parser module not implemented yet",
+    ))
+}
+
 /// Render a validated command table from an existing canonical model.
 ///
 /// # Errors
