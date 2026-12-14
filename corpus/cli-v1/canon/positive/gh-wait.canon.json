@@ -1,0 +1,223 @@
+{
+  "format": "wesley.cli.canon/v1",
+  "profile": "cli/v1",
+  "tool": {
+    "name": "gh-wait",
+    "version": "0.1.0",
+    "intent": "Wait for GitHub pull request checks or reviews",
+    "description": "Wait for GitHub pull request checks or reviews to settle."
+  },
+  "commands": [
+    {
+      "id": "checks",
+      "path": ["checks"],
+      "argsType": "ChecksArgs",
+      "intent": "Wait for pull request checks to settle",
+      "description": "Stream check runs for a pull request head commit until they settle.",
+      "idempotent": false,
+      "network": true,
+      "positionals": [
+        {
+          "index": 0,
+          "rest": false,
+          "name": "url",
+          "type": {
+            "kind": "SCALAR",
+            "name": "String",
+            "list": false,
+            "required": true
+          }
+        }
+      ],
+      "flags": [
+        {
+          "long": "--head",
+          "name": "head",
+          "type": {
+            "kind": "SCALAR",
+            "name": "String",
+            "list": false,
+            "required": true
+          }
+        },
+        {
+          "long": "--timeout",
+          "name": "timeout",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Int",
+            "list": false,
+            "required": true
+          },
+          "default": 1800
+        }
+      ],
+      "exclusiveGroups": [],
+      "emits": [
+        {
+          "id": "gh-wait.snapshot",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "path": ["review"],
+      "argsType": "ReviewArgs",
+      "intent": "Wait for a pull request review from a reviewer",
+      "description": "Wait until the named reviewer submits a review for the pull request head commit.",
+      "idempotent": false,
+      "network": true,
+      "positionals": [
+        {
+          "index": 0,
+          "rest": false,
+          "name": "url",
+          "type": {
+            "kind": "SCALAR",
+            "name": "String",
+            "list": false,
+            "required": true
+          }
+        }
+      ],
+      "flags": [
+        {
+          "long": "--by",
+          "name": "by",
+          "type": {
+            "kind": "SCALAR",
+            "name": "String",
+            "list": false,
+            "required": true
+          }
+        },
+        {
+          "long": "--head",
+          "name": "head",
+          "type": {
+            "kind": "SCALAR",
+            "name": "String",
+            "list": false,
+            "required": true
+          }
+        },
+        {
+          "long": "--timeout",
+          "name": "timeout",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Int",
+            "list": false,
+            "required": true
+          },
+          "default": 1800
+        }
+      ],
+      "exclusiveGroups": [],
+      "emits": [
+        {
+          "id": "gh-wait.snapshot",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "id": "gh-wait.snapshot",
+      "version": "1.0.0",
+      "rootType": "WaitSnapshot"
+    }
+  ],
+  "types": [
+    {
+      "kind": "ENUM",
+      "name": "WaitOutcome",
+      "values": [
+        { "name": "WAITING" },
+        { "name": "PASSED" },
+        { "name": "FAILED" },
+        { "name": "NO_SUCCESS" },
+        { "name": "REVIEWED" },
+        { "name": "SUPERSEDED" },
+        { "name": "CLOSED" },
+        { "name": "TIMEOUT" },
+        { "name": "UNAVAILABLE" },
+        { "name": "DISCONNECTED" },
+        { "name": "INTERRUPTED" }
+      ]
+    },
+    {
+      "kind": "OBJECT",
+      "name": "WaitSnapshot",
+      "fields": [
+        {
+          "name": "actual",
+          "type": {
+            "kind": "SCALAR",
+            "name": "String",
+            "nullable": true
+          }
+        },
+        {
+          "name": "count",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Int",
+            "nullable": false
+          }
+        },
+        {
+          "name": "head",
+          "type": {
+            "kind": "SCALAR",
+            "name": "String",
+            "nullable": false
+          }
+        },
+        {
+          "name": "outcome",
+          "type": {
+            "kind": "ENUM",
+            "name": "WaitOutcome",
+            "nullable": false
+          }
+        },
+        {
+          "name": "pending",
+          "type": {
+            "kind": "SCALAR",
+            "name": "Int",
+            "nullable": false
+          }
+        },
+        {
+          "name": "pr",
+          "type": {
+            "kind": "SCALAR",
+            "name": "String",
+            "nullable": false
+          }
+        },
+        {
+          "name": "trigger",
+          "type": {
+            "kind": "ENUM",
+            "name": "WaitTrigger",
+            "nullable": false
+          }
+        }
+      ]
+    },
+    {
+      "kind": "ENUM",
+      "name": "WaitTrigger",
+      "values": [
+        { "name": "ATTACH" },
+        { "name": "EVENT" },
+        { "name": "STOP" }
+      ]
+    }
+  ]
+}

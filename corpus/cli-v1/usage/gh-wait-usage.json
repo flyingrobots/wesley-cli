@@ -1,0 +1,89 @@
+{
+  "contract": "canon/positive/gh-wait.canon.json",
+  "contractSha256": "dd95a11ce4918252b1164c75e339cadd420d9c99de841551e0c1862d4ad751d3",
+  "nodes": [
+    {
+      "id": "",
+      "kind": "root",
+      "path": [],
+      "intent": "Wait for GitHub pull request checks or reviews",
+      "description": "Wait for GitHub pull request checks or reviews to settle.",
+      "subcommands": ["checks", "review"]
+    },
+    {
+      "id": "checks",
+      "kind": "leaf",
+      "path": ["checks"],
+      "intent": "Wait for pull request checks to settle",
+      "description": "Stream check runs for a pull request head commit until they settle.",
+      "positionals": [
+        {
+          "name": "url",
+          "index": 0,
+          "rest": false,
+          "required": true,
+          "type": "String"
+        }
+      ],
+      "flags": [
+        {
+          "long": "--head",
+          "name": "head",
+          "required": true,
+          "list": false,
+          "type": "String"
+        },
+        {
+          "long": "--timeout",
+          "name": "timeout",
+          "required": true,
+          "list": false,
+          "type": "Int",
+          "default": 1800
+        }
+      ],
+      "exclusiveGroups": []
+    },
+    {
+      "id": "review",
+      "kind": "leaf",
+      "path": ["review"],
+      "intent": "Wait for a pull request review from a reviewer",
+      "description": "Wait until the named reviewer submits a review for the pull request head commit.",
+      "positionals": [
+        {
+          "name": "url",
+          "index": 0,
+          "rest": false,
+          "required": true,
+          "type": "String"
+        }
+      ],
+      "flags": [
+        {
+          "long": "--by",
+          "name": "by",
+          "required": true,
+          "list": false,
+          "type": "String"
+        },
+        {
+          "long": "--head",
+          "name": "head",
+          "required": true,
+          "list": false,
+          "type": "String"
+        },
+        {
+          "long": "--timeout",
+          "name": "timeout",
+          "required": true,
+          "list": false,
+          "type": "Int",
+          "default": 1800
+        }
+      ],
+      "exclusiveGroups": []
+    }
+  ]
+}

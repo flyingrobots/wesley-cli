@@ -1,0 +1,275 @@
+{
+  "contract": "canon/positive/gh-wait.canon.json",
+  "contractSha256": "dd95a11ce4918252b1164c75e339cadd420d9c99de841551e0c1862d4ad751d3",
+  "cases": [
+    {
+      "id": "gh-wait-checks-default-timeout",
+      "argv": [
+        "checks",
+        "https://github.com/org/repo/pull/42",
+        "--head",
+        "abc1234"
+      ],
+      "outcome": {
+        "kind": "invocation",
+        "command": "checks",
+        "args": {
+          "head": "abc1234",
+          "timeout": 1800,
+          "url": "https://github.com/org/repo/pull/42"
+        }
+      }
+    },
+    {
+      "id": "gh-wait-checks-explicit-timeout-space",
+      "argv": [
+        "checks",
+        "https://github.com/org/repo/pull/42",
+        "--head",
+        "abc1234",
+        "--timeout",
+        "60"
+      ],
+      "outcome": {
+        "kind": "invocation",
+        "command": "checks",
+        "args": {
+          "head": "abc1234",
+          "timeout": 60,
+          "url": "https://github.com/org/repo/pull/42"
+        }
+      }
+    },
+    {
+      "id": "gh-wait-checks-explicit-timeout-equals",
+      "argv": [
+        "checks",
+        "--head=abc1234",
+        "--timeout=90",
+        "https://github.com/org/repo/pull/42"
+      ],
+      "outcome": {
+        "kind": "invocation",
+        "command": "checks",
+        "args": {
+          "head": "abc1234",
+          "timeout": 90,
+          "url": "https://github.com/org/repo/pull/42"
+        }
+      }
+    },
+    {
+      "id": "gh-wait-checks-negative-timeout-grammar-accepted",
+      "argv": [
+        "checks",
+        "https://github.com/org/repo/pull/42",
+        "--head",
+        "abc1234",
+        "--timeout=-1"
+      ],
+      "outcome": {
+        "kind": "invocation",
+        "command": "checks",
+        "args": {
+          "head": "abc1234",
+          "timeout": -1,
+          "url": "https://github.com/org/repo/pull/42"
+        }
+      }
+    },
+    {
+      "id": "gh-wait-review-default-timeout",
+      "argv": [
+        "review",
+        "https://github.com/org/repo/pull/42",
+        "--head",
+        "abc1234",
+        "--by",
+        "octocat"
+      ],
+      "outcome": {
+        "kind": "invocation",
+        "command": "review",
+        "args": {
+          "by": "octocat",
+          "head": "abc1234",
+          "timeout": 1800,
+          "url": "https://github.com/org/repo/pull/42"
+        }
+      }
+    },
+    {
+      "id": "gh-wait-review-explicit-timeout",
+      "argv": [
+        "review",
+        "https://github.com/org/repo/pull/42",
+        "--head=abc1234",
+        "--by=octocat",
+        "--timeout",
+        "300"
+      ],
+      "outcome": {
+        "kind": "invocation",
+        "command": "review",
+        "args": {
+          "by": "octocat",
+          "head": "abc1234",
+          "timeout": 300,
+          "url": "https://github.com/org/repo/pull/42"
+        }
+      }
+    },
+    {
+      "id": "gh-wait-checks-reject-by-unknown-option",
+      "argv": [
+        "checks",
+        "https://github.com/org/repo/pull/42",
+        "--head",
+        "abc1234",
+        "--by",
+        "octocat"
+      ],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.unknown_option",
+        "command": "checks",
+        "tokenIndex": 4
+      }
+    },
+    {
+      "id": "gh-wait-checks-missing-url",
+      "argv": [
+        "checks",
+        "--head",
+        "abc1234"
+      ],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.missing_required",
+        "command": "checks",
+        "field": "url"
+      }
+    },
+    {
+      "id": "gh-wait-checks-missing-head",
+      "argv": [
+        "checks",
+        "https://github.com/org/repo/pull/42"
+      ],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.missing_required",
+        "command": "checks",
+        "field": "head"
+      }
+    },
+    {
+      "id": "gh-wait-review-missing-by",
+      "argv": [
+        "review",
+        "https://github.com/org/repo/pull/42",
+        "--head",
+        "abc1234"
+      ],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.missing_required",
+        "command": "review",
+        "field": "by"
+      }
+    },
+    {
+      "id": "gh-wait-checks-invalid-timeout-non-int",
+      "argv": [
+        "checks",
+        "https://github.com/org/repo/pull/42",
+        "--head",
+        "abc1234",
+        "--timeout",
+        "abc"
+      ],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_type",
+        "command": "checks",
+        "field": "timeout",
+        "tokenIndex": 5,
+        "expectedType": "Int"
+      }
+    },
+    {
+      "id": "gh-wait-checks-invalid-timeout-overflow",
+      "argv": [
+        "checks",
+        "https://github.com/org/repo/pull/42",
+        "--head",
+        "abc1234",
+        "--timeout",
+        "2147483648"
+      ],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.invalid_type",
+        "command": "checks",
+        "field": "timeout",
+        "tokenIndex": 5,
+        "expectedType": "Int"
+      }
+    },
+    {
+      "id": "gh-wait-checks-duplicate-head",
+      "argv": [
+        "checks",
+        "https://github.com/org/repo/pull/42",
+        "--head",
+        "aaa",
+        "--head",
+        "bbb"
+      ],
+      "outcome": {
+        "kind": "diagnostic",
+        "code": "cli.duplicate_option",
+        "command": "checks",
+        "field": "head",
+        "firstTokenIndex": 2,
+        "tokenIndex": 4
+      }
+    },
+    {
+      "id": "gh-wait-root-help",
+      "argv": ["--help"],
+      "outcome": {
+        "kind": "control",
+        "action": "help",
+        "node": ""
+      }
+    },
+    {
+      "id": "gh-wait-checks-help",
+      "argv": ["checks", "--help"],
+      "outcome": {
+        "kind": "control",
+        "action": "help",
+        "node": "checks"
+      }
+    },
+    {
+      "id": "gh-wait-review-help",
+      "argv": ["review", "--help"],
+      "outcome": {
+        "kind": "control",
+        "action": "help",
+        "node": "review"
+      }
+    },
+    {
+      "id": "gh-wait-root-version",
+      "argv": ["--version"],
+      "outcome": {
+        "kind": "control",
+        "action": "version",
+        "version": "0.1.0"
+      }
+    }
+  ]
+}
