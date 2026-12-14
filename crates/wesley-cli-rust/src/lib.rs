@@ -4,10 +4,18 @@
 
 mod parley_vous_emit;
 mod parser_emit;
+mod provenance;
 mod results_emit;
 mod schemas_emit;
 mod types_emit;
 mod usage_emit;
+
+pub use provenance::{
+    PROVENANCE_MANIFEST_FILENAME, PROVENANCE_MANIFEST_VERSION, RUST_MODULE_FILENAME,
+    RustProvenanceEmitter, RustProvenanceManifest, RustProvenanceMetadata, RustProvenanceModes,
+    RustProvenanceOutputEntry, emit_provenance_manifest, emit_provenance_manifest_json,
+    emit_to_dir, write_rust_outputs_atomic,
+};
 
 use std::collections::BTreeSet;
 use thiserror::Error;
@@ -50,6 +58,15 @@ pub enum Error {
         /// Why the identifier cannot be emitted safely.
         reason: &'static str,
     },
+    /// Provenance manifest JSON serialization failed.
+    #[error("provenance serialization failed")]
+    Serialize(#[from] serde_json::Error),
+    /// Filesystem staging or publication failed.
+    #[error("filesystem operation failed")]
+    Io(#[from] std::io::Error),
+    /// Provenance metadata or manifest verification failed.
+    #[error("invalid provenance metadata: {0}")]
+    InvalidProvenance(String),
 }
 
 /// Lower SDL once, then render a complete Rust module in memory.
