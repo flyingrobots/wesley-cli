@@ -9,6 +9,11 @@ pub mod rich_commands {
     include!(concat!(env!("OUT_DIR"), "/rich_bindings.rs"));
 }
 
+#[allow(dead_code, non_camel_case_types)]
+pub mod rich_standalone {
+    include!(concat!(env!("OUT_DIR"), "/rich_standalone_bindings.rs"));
+}
+
 #[cfg(test)]
 mod tests {
     use super::commands::{
