@@ -7,8 +7,8 @@ audience: Wesley CLI maintainers, target emitter authors, and CLI consumers
 visibility: public
 authors: [James Ross, Gemini 4 Neon]
 created: 2026-12-14T09:10:00-08:00
-updated: 2026-12-14T09:10:00-08:00
-related: [../README.md, topics/feature-matrix/README.md]
+updated: 2026-12-14T10:40:00-08:00
+related: [../README.md, topics/feature-matrix/README.md, topics/consumer-migration/README.md]
 ---
 
 # Wesley CLI documentation
@@ -22,6 +22,7 @@ The topics in Table 1 cover verified capabilities, emitter parity, and contribut
 | Topic | Audience | What it covers |
 | --- | --- | --- |
 | [Feature matrix](topics/feature-matrix/README.md) | Maintainers and target emitter authors | Source-cited capability status across `wesley-cli-canon`, `wesley-cli-lowering`, `wesley-cli-schema`, every `wesley-cli-*` language emitter, Parley-vous integrations, and `corpus/cli-v1` conformance. |
+| [Rust consumer migration](topics/consumer-migration/README.md) | Rust CLI consumers and maintainers | Intentional generated-API changes from `3898e32e` to `cli/v1`, SLAPS and Axio migration recipes, and before-and-after differential verification evidence. |
 
 _Table 1. Living documentation topics in `flyingrobots/wesley-cli`._
 
