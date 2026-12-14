@@ -68,7 +68,7 @@ Table 3 tracks which crates actually execute each artifact group in `corpus/cli-
 
 | Corpus artifact group | Count | `wesley-cli` (`corpus_cli_v1.rs`) | `wesley-cli-schema` | `wesley-cli-typescript` | `wesley-cli-rust` | Differential (`differential_conformance.rs`) |
 | --- | --- | --- | --- | --- | --- | --- |
-| `canon/positive/*.canon.json` | 4 | Passing (all 4: schema, strict decode, JCS, SHA-256) | Own copy of `qw.canon.json` | Passing (`qw`, `numeric-and-list`; `qw-reordered` and `gh-wait` via differential) | Passing (4/4 in `tests/corpus_conformance.rs`, including byte-identical `qw` vs `qw-reordered` standalone output) | `qw`, `numeric-and-list`, and `gh-wait` executed side-by-side |
+| `canon/positive/*.canon.json` | 4 | Passing (all 4: schema, strict decode, JCS, SHA-256) | Own copy of `qw.canon.json` | Passing (`qw`, `numeric-and-list`; `gh-wait` via differential; `qw-reordered` untested) | Passing (4/4 in `tests/corpus_conformance.rs`, including byte-identical `qw` vs `qw-reordered` standalone output) | `qw`, `numeric-and-list`, and `gh-wait` executed side-by-side |
 | `canon/negative/*.json` | 18 | Passing (all 18) | Own invalid-canon test | Not run directly | Not run directly | N/A (validated by `corpus_cli_v1.rs`) |
 | `argv/qw-argv.json` | 40 | Structural check only | N/A | Passing (40/40 in Bun and Node) | Passing (40/40 standalone in `tests/corpus_conformance.rs`) | Passing (40/40; 0 divergences across Bun, Node, Rust) |
 | `argv/numeric-and-list-argv.json` | 10 | Structural check only | N/A | Passing (10/10 in Bun and Node) | Passing (10/10 standalone in `tests/corpus_conformance.rs`) | Passing (10/10; 0 divergences across Bun, Node, Rust) |
