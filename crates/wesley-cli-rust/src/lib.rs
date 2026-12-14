@@ -4,6 +4,7 @@
 
 mod parser_emit;
 mod results_emit;
+mod schemas_emit;
 mod types_emit;
 mod usage_emit;
 
@@ -33,6 +34,9 @@ pub enum Error {
     /// The canonical model could not be validated or fingerprinted.
     #[error("invalid Wesley CLI canon")]
     Canon(#[from] wesley_cli_canon::CanonError),
+    /// Shared JSON Schema emission failed.
+    #[error("schema emission failed")]
+    SchemaEmission(#[from] wesley_cli_schema::SchemaError),
     /// The declaration requires behavior outside this emitter's subset.
     #[error("unsupported Rust command shape in {0} ({1})")]
     Unsupported(String, &'static str),
@@ -121,6 +125,16 @@ pub fn emit(canon: &CanonV1, target: Target) -> Result<String, Error> {
 /// colliding Rust identifier.
 pub fn emit_result_types(canon: &CanonV1) -> Result<String, Error> {
     results_emit::emit_result_types(canon)
+}
+
+/// Render `std`-only Rust constants and lookup helpers for the Draft 2020-12
+/// JSON Schemas produced by [`wesley_cli_schema::emit_schemas`].
+///
+/// # Errors
+/// Returns [`Error::SchemaEmission`] if `canon` fails validation or contains
+/// an unsupported schema construct.
+pub fn emit_schemas_module(canon: &CanonV1) -> Result<String, Error> {
+    schemas_emit::emit_schemas_module(canon)
 }
 
 fn check(command: &CommandSpec, target: Target) -> Result<(), Error> {
