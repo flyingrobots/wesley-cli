@@ -150,6 +150,46 @@ pub fn parley_vous_result_schema(
             ::std::string::String::from("_schema"),
             ::serde_json::Value::Object(schema_prop),
         );
+        let mut event_prop = ::serde_json::Map::new();
+        event_prop.insert(
+            ::std::string::String::from("const"),
+            ::serde_json::Value::String(::std::string::String::from("result")),
+        );
+        map.entry(::std::string::String::from("event"))
+            .or_insert(::serde_json::Value::Object(event_prop));
+        let mut t_prop = ::serde_json::Map::new();
+        t_prop.insert(
+            ::std::string::String::from("type"),
+            ::serde_json::Value::String(::std::string::String::from("integer")),
+        );
+        t_prop.insert(
+            ::std::string::String::from("minimum"),
+            ::serde_json::Value::from(0_u64),
+        );
+        map.entry(::std::string::String::from("t"))
+            .or_insert(::serde_json::Value::Object(t_prop));
+        let mut seq_prop = ::serde_json::Map::new();
+        seq_prop.insert(
+            ::std::string::String::from("type"),
+            ::serde_json::Value::String(::std::string::String::from("integer")),
+        );
+        seq_prop.insert(
+            ::std::string::String::from("minimum"),
+            ::serde_json::Value::from(1_u64),
+        );
+        map.entry(::std::string::String::from("seq"))
+            .or_insert(::serde_json::Value::Object(seq_prop));
+        let mut run_prop = ::serde_json::Map::new();
+        run_prop.insert(
+            ::std::string::String::from("type"),
+            ::serde_json::Value::String(::std::string::String::from("string")),
+        );
+        run_prop.insert(
+            ::std::string::String::from("minLength"),
+            ::serde_json::Value::from(1_u64),
+        );
+        map.entry(::std::string::String::from("run"))
+            .or_insert(::serde_json::Value::Object(run_prop));
     } else {
         return ::std::option::Option::None;
     }
@@ -157,9 +197,11 @@ pub fn parley_vous_result_schema(
         .entry(::std::string::String::from("required"))
         .or_insert_with(|| ::serde_json::Value::Array(::std::vec::Vec::new()));
     if let ::serde_json::Value::Array(items) = required {
-        let key = ::serde_json::Value::String(::std::string::String::from("_schema"));
-        if !items.contains(&key) {
-            items.push(key);
+        for name in ["_schema", "event", "t", "seq", "run"] {
+            let key = ::serde_json::Value::String(::std::string::String::from(name));
+            if !items.contains(&key) {
+                items.push(key);
+            }
         }
     }
     ::std::option::Option::Some(::serde_json::Value::Object(doc))
