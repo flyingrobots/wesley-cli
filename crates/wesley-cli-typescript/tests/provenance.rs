@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use wesley_cli_canon::{CanonV1, decode_strict_json, fingerprint_v1};
 use wesley_cli_typescript::{
     PROVENANCE_MANIFEST_FILENAME, PROVENANCE_MANIFEST_VERSION, ProvenanceManifest,
-    ProvenanceMetadata, TypeScriptEmitOptions, emit_provenance_manifest,
+    ProvenanceMetadata, TypeScriptEmitOptions, check_dir, emit_provenance_manifest,
     emit_provenance_manifest_json, emit_to_dir, emit_typescript_with_options,
     write_typescript_bundle_atomic,
 };
@@ -401,4 +401,117 @@ fn invalid_canon_and_invalid_metadata_fail_closed_with_zero_partial_files() {
         fs::read(existing_dir.join("keep.txt")).expect("read sentinel"),
         b"sentinel\n"
     );
+}
+
+#[test]
+fn check_dir_verifies_fresh_outputs_and_detects_drift_without_mutating() {
+    let canon = load_canon("canon/positive/qw.canon.json");
+    let metadata = ProvenanceMetadata {
+        source_digest: Some(sha256_hex(b"qw-sdl-fixture")),
+        l1_digest: None,
+        corpus_digest: None,
+    };
+
+    let modes = [
+        TypeScriptEmitOptions {
+            zod: false,
+            parley_vous: false,
+        },
+        TypeScriptEmitOptions {
+            zod: true,
+            parley_vous: false,
+        },
+        TypeScriptEmitOptions {
+            zod: false,
+            parley_vous: true,
+        },
+        TypeScriptEmitOptions {
+            zod: true,
+            parley_vous: true,
+        },
+    ];
+
+    for (idx, options) in modes.into_iter().enumerate() {
+        let dir = TempDirGuard::new(&format!("check-mode-{idx}"));
+        emit_to_dir(&canon, dir.path(), options, &metadata).expect("emit mode");
+        fs::write(dir.path().join("keep.txt"), b"user-file\n").expect("write unrelated file");
+        check_dir(&canon, dir.path(), options, &metadata)
+            .expect("fresh output with unrelated file must pass check_dir");
+    }
+
+    let dir = TempDirGuard::new("check-drift");
+    let options = TypeScriptEmitOptions {
+        zod: false,
+        parley_vous: true,
+    };
+    emit_to_dir(&canon, dir.path(), options, &metadata).expect("emit initial bundle");
+
+    // 1. Mode mismatch fails without mutating.
+    let wrong_mode = TypeScriptEmitOptions {
+        zod: true,
+        parley_vous: true,
+    };
+    assert!(check_dir(&canon, dir.path(), wrong_mode, &metadata).is_err());
+
+    // 2. Source digest mismatch fails without mutating.
+    let wrong_meta = ProvenanceMetadata {
+        source_digest: Some(sha256_hex(b"different-sdl")),
+        l1_digest: None,
+        corpus_digest: None,
+    };
+    assert!(check_dir(&canon, dir.path(), options, &wrong_meta).is_err());
+
+    // 3. Unexpected stale optional file (cli.zod.ts while zod=false) fails without mutating.
+    let extra_zod = dir.path().join("cli.zod.ts");
+    fs::write(&extra_zod, b"// stale zod\n").expect("write stale cli.zod.ts");
+    assert!(check_dir(&canon, dir.path(), options, &metadata).is_err());
+    assert_eq!(
+        fs::read(&extra_zod).expect("stale file preserved"),
+        b"// stale zod\n"
+    );
+    fs::remove_file(&extra_zod).expect("remove stale cli.zod.ts");
+    check_dir(&canon, dir.path(), options, &metadata).expect("clean again");
+
+    // 4. Tampered generated file fails without mutating bytes or mtime.
+    let parser_path = dir.path().join("cli.parser.ts");
+    let mut tampered = fs::read(&parser_path).expect("read cli.parser.ts");
+    tampered.extend_from_slice(b"\n// tampered\n");
+    fs::write(&parser_path, &tampered).expect("write tampered cli.parser.ts");
+    let mtime_before = fs::metadata(&parser_path)
+        .expect("metadata before")
+        .modified()
+        .expect("mtime before");
+    let err = check_dir(&canon, dir.path(), options, &metadata)
+        .expect_err("tampered file must fail check_dir");
+    assert!(
+        err.to_string().contains("cli.parser.ts"),
+        "diagnostic should name tampered file: {err}"
+    );
+    assert_eq!(
+        fs::read(&parser_path).expect("read after check_dir"),
+        tampered,
+        "check_dir must not mutate tampered file bytes"
+    );
+    assert_eq!(
+        fs::metadata(&parser_path)
+            .expect("metadata after")
+            .modified()
+            .expect("mtime after"),
+        mtime_before,
+        "check_dir must not mutate tampered file mtime"
+    );
+
+    // 5. Missing provenance manifest fails without creating it.
+    let manifest_path = dir.path().join(PROVENANCE_MANIFEST_FILENAME);
+    fs::remove_file(&manifest_path).expect("remove manifest");
+    assert!(check_dir(&canon, dir.path(), options, &metadata).is_err());
+    assert!(
+        !manifest_path.exists(),
+        "check_dir must not recreate missing provenance manifest"
+    );
+
+    // 6. Non-directory path fails cleanly.
+    let file_path = dir.path().join("not-a-dir");
+    fs::write(&file_path, b"file").expect("write regular file");
+    assert!(check_dir(&canon, &file_path, options, &metadata).is_err());
 }

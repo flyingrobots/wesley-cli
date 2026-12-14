@@ -203,6 +203,11 @@ pub fn write_typescript_bundle_atomic(
     manifest: &ProvenanceManifest,
 ) -> Result<(), TypeScriptEmitError> {
     verify_manifest_against_bundle(bundle, manifest)?;
+    if dir.exists() && !dir.is_dir() {
+        return Err(TypeScriptEmitError::InvalidProvenance(
+            "output destination exists and is not a directory".to_owned(),
+        ));
+    }
     let manifest_json = serialize_provenance_manifest(manifest)?;
     let entries = bundle_entries(bundle);
 
@@ -293,6 +298,174 @@ pub fn emit_to_dir(
     let manifest = emit_provenance_manifest(canon, &bundle, options, metadata)?;
     write_typescript_bundle_atomic(dir, &bundle, &manifest)?;
     Ok(manifest)
+}
+
+/// Verifies offline that `dir` contains up-to-date, untampered TypeScript outputs and a matching
+/// [`ProvenanceManifest`] for `(canon, options, metadata)` without mutating any file on disk.
+///
+/// Fails closed with [`TypeScriptEmitError::InvalidProvenance`] if `cli.provenance.json` or any
+/// expected output file is missing, malformed, stale, or tampered, or if an unexpected optional
+/// generated file (`cli.zod.ts` or `cli.parley.ts`) is present when disabled. Unrelated files in
+/// `dir` are ignored.
+///
+/// # Errors
+///
+/// Returns [`TypeScriptEmitError`] if `canon` fails validation, `metadata` contains an invalid
+/// digest, or on-disk artifacts drift from the expected deterministic output.
+pub fn check_dir(
+    canon: &CanonV1,
+    dir: &Path,
+    options: TypeScriptEmitOptions,
+    metadata: &ProvenanceMetadata,
+) -> Result<(), TypeScriptEmitError> {
+    let bundle = emit_typescript_with_options(canon, options)?;
+    let expected_manifest = emit_provenance_manifest(canon, &bundle, options, metadata)?;
+    let expected_manifest_json = serialize_provenance_manifest(&expected_manifest)?;
+
+    if dir.exists() && !dir.is_dir() {
+        return Err(TypeScriptEmitError::InvalidProvenance(
+            "output destination exists and is not a directory".to_owned(),
+        ));
+    }
+
+    let manifest_path = dir.join(PROVENANCE_MANIFEST_FILENAME);
+    let raw_manifest = read_expected_file(&manifest_path, PROVENANCE_MANIFEST_FILENAME)?;
+    if raw_manifest.contains(&b'\r') {
+        return Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "stale `{PROVENANCE_MANIFEST_FILENAME}`: contains non-LF line endings"
+        )));
+    }
+    let actual_manifest: ProvenanceManifest =
+        serde_json::from_slice(&raw_manifest).map_err(|err| {
+            TypeScriptEmitError::InvalidProvenance(format!(
+                "invalid `{PROVENANCE_MANIFEST_FILENAME}`: {err}"
+            ))
+        })?;
+
+    compare_manifests(&actual_manifest, &expected_manifest)?;
+
+    if raw_manifest.as_slice() != expected_manifest_json.as_bytes() {
+        return Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "stale `{PROVENANCE_MANIFEST_FILENAME}`: serialized manifest bytes differ from canonical output"
+        )));
+    }
+
+    if !options.zod && dir.join("cli.zod.ts").exists() {
+        return Err(TypeScriptEmitError::InvalidProvenance(
+            "unexpected stale output `cli.zod.ts` present while zod mode is disabled".to_owned(),
+        ));
+    }
+    if !options.parley_vous && dir.join("cli.parley.ts").exists() {
+        return Err(TypeScriptEmitError::InvalidProvenance(
+            "unexpected stale output `cli.parley.ts` present while parley-vous mode is disabled"
+                .to_owned(),
+        ));
+    }
+
+    for expected_entry in &expected_manifest.outputs {
+        let file_path = dir.join(&expected_entry.path);
+        let disk_bytes = read_expected_file(&file_path, &expected_entry.path)?;
+        let actual_bytes = u64::try_from(disk_bytes.len()).map_err(|_| {
+            TypeScriptEmitError::InvalidProvenance(format!(
+                "output `{}` length exceeds u64 range",
+                expected_entry.path
+            ))
+        })?;
+        let actual_sha = sha256_hex(&disk_bytes);
+        if actual_bytes != expected_entry.bytes || actual_sha != expected_entry.sha256 {
+            return Err(TypeScriptEmitError::InvalidProvenance(format!(
+                "stale or tampered output `{}`: expected {} bytes (sha256 {}), found {} bytes (sha256 {})",
+                expected_entry.path,
+                expected_entry.bytes,
+                expected_entry.sha256,
+                actual_bytes,
+                actual_sha
+            )));
+        }
+    }
+
+    Ok(())
+}
+
+fn read_expected_file(path: &Path, display_name: &str) -> Result<Vec<u8>, TypeScriptEmitError> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(bytes),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Err(
+            TypeScriptEmitError::InvalidProvenance(format!("missing `{display_name}`")),
+        ),
+        Err(err) => Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "failed to read `{display_name}`: {err}"
+        ))),
+    }
+}
+
+fn compare_manifests(
+    actual: &ProvenanceManifest,
+    expected: &ProvenanceManifest,
+) -> Result<(), TypeScriptEmitError> {
+    if actual.manifest_version != expected.manifest_version {
+        return Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "manifestVersion mismatch in `{PROVENANCE_MANIFEST_FILENAME}`: expected `{}`, found `{}`",
+            expected.manifest_version, actual.manifest_version
+        )));
+    }
+    if actual.format != expected.format {
+        return Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "format mismatch in `{PROVENANCE_MANIFEST_FILENAME}`: expected `{}`, found `{}`",
+            expected.format, actual.format
+        )));
+    }
+    if actual.profile != expected.profile {
+        return Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "profile mismatch in `{PROVENANCE_MANIFEST_FILENAME}`: expected `{}`, found `{}`",
+            expected.profile, actual.profile
+        )));
+    }
+    if actual.canon_fingerprint != expected.canon_fingerprint {
+        return Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "canonFingerprint mismatch in `{PROVENANCE_MANIFEST_FILENAME}`: expected `{}`, found `{}`",
+            expected.canon_fingerprint, actual.canon_fingerprint
+        )));
+    }
+    if actual.modes != expected.modes {
+        return Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "modes mismatch in `{PROVENANCE_MANIFEST_FILENAME}`: expected zod={}, parleyVous={}, found zod={}, parleyVous={}",
+            expected.modes.zod,
+            expected.modes.parley_vous,
+            actual.modes.zod,
+            actual.modes.parley_vous
+        )));
+    }
+    if actual.emitter != expected.emitter {
+        return Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "emitter mismatch in `{PROVENANCE_MANIFEST_FILENAME}`: expected `{}@{}`, found `{}@{}`",
+            expected.emitter.name,
+            expected.emitter.version,
+            actual.emitter.name,
+            actual.emitter.version
+        )));
+    }
+    if actual.source_digest != expected.source_digest {
+        return Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "sourceDigest mismatch in `{PROVENANCE_MANIFEST_FILENAME}`"
+        )));
+    }
+    if actual.l1_digest != expected.l1_digest {
+        return Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "l1Digest mismatch in `{PROVENANCE_MANIFEST_FILENAME}`"
+        )));
+    }
+    if actual.corpus_digest != expected.corpus_digest {
+        return Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "corpusDigest mismatch in `{PROVENANCE_MANIFEST_FILENAME}`"
+        )));
+    }
+    if actual.outputs != expected.outputs {
+        return Err(TypeScriptEmitError::InvalidProvenance(format!(
+            "outputs mismatch in `{PROVENANCE_MANIFEST_FILENAME}`"
+        )));
+    }
+    Ok(())
 }
 
 fn serialize_provenance_manifest(

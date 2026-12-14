@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wesley-cli:message:1.0.0",
+  "type": "object",
+  "required": ["_schema", "event", "message"],
+  "properties": {
+    "_schema": {
+      "const": { "id": "wesley-cli.message", "version": "1.0.0" }
+    },
+    "event": {
+      "enum": ["help", "schema", "version", "generated", "checked", "error"]
+    },
+    "message": { "type": "string", "minLength": 1 },
+    "schema": { "type": "object" },
+    "version": { "type": "string", "minLength": 1 },
+    "target": { "enum": ["rust", "typescript"] },
+    "outDir": { "type": "string", "minLength": 1 },
+    "canonFingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "sourceDigest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "modes": {
+      "type": "object",
+      "required": ["parleyVous", "zod"],
+      "properties": {
+        "parleyVous": { "type": "boolean" },
+        "zod": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "event": { "const": "schema" },
+        "version": false,
+        "target": false,
+        "outDir": false,
+        "canonFingerprint": false,
+        "sourceDigest": false,
+        "modes": false,
+        "outputs": false
+      },
+      "required": ["schema"]
+    },
+    {
+      "properties": {
+        "event": { "const": "version" },
+        "schema": false,
+        "target": false,
+        "outDir": false,
+        "canonFingerprint": false,
+        "sourceDigest": false,
+        "modes": false,
+        "outputs": false
+      },
+      "required": ["version"]
+    },
+    {
+      "properties": {
+        "event": { "const": "generated" },
+        "schema": false,
+        "version": false
+      },
+      "required": [
+        "target",
+        "outDir",
+        "canonFingerprint",
+        "sourceDigest",
+        "modes",
+        "outputs"
+      ]
+    },
+    {
+      "properties": {
+        "event": { "const": "checked" },
+        "schema": false,
+        "version": false,
+        "outputs": false
+      },
+      "required": [
+        "target",
+        "outDir",
+        "canonFingerprint",
+        "sourceDigest",
+        "modes"
+      ]
+    },
+    {
+      "properties": {
+        "event": { "enum": ["help", "error"] },
+        "schema": false,
+        "version": false,
+        "target": false,
+        "outDir": false,
+        "canonFingerprint": false,
+        "sourceDigest": false,
+        "modes": false,
+        "outputs": false
+      }
+    }
+  ],
+  "additionalProperties": false
+}
