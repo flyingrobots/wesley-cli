@@ -5,16 +5,17 @@ summary: Evaluates where the unified wesley-cli generate and check executable sh
 type: decision
 audience: wesley-cli maintainers and contributors implementing the unified CLI generator
 visibility: public
-status: draft
+status: accepted
 authors: [James Ross, Gemini 3.1 Pro]
 created: 2026-12-14T09:15:00-08:00
-related: [flyingrobots/wesley-cli#32, flyingrobots/wesley-cli#20, flyingrobots/wesley-cli#43, flyingrobots/wesley-cli#47, ../../README.md, ../../Cargo.toml]
+updated: 2026-12-15T00:55:00-08:00
+related: [flyingrobots/wesley-cli#32, flyingrobots/wesley-cli#20, flyingrobots/wesley-cli#43, flyingrobots/wesley-cli#47, ../README.md, ../../README.md, ../../Cargo.toml]
 ---
 
 # ADR 0002: Unified `wesley-cli` executable ownership boundary
 
-> [!IMPORTANT]
-> This decision record is in `draft` status and requires human maintainer sign-off and human merge under the repository's `.type: decision` policy (`flyingrobots/wesley-cli#32`). No executable or crate manifest changes are included in this change; implementation is tracked separately in `flyingrobots/wesley-cli#47`.
+> [!NOTE]
+> This decision record was **accepted** in `flyingrobots/wesley-cli#59` (resolving `flyingrobots/wesley-cli#32`) and implemented by adding `crates/wesley-cli-bin` in `flyingrobots/wesley-cli#76` (resolving `flyingrobots/wesley-cli#47`). The body below preserves the decision rationale as evaluated at commit `d1b0b5e`.
 
 ## Table of contents
 
@@ -83,7 +84,7 @@ Table 2 inventories every workspace member verified from the current manifests (
 
 _Table 2. Workspace crate inventory at commit `d1b0b5e`. Only `wesley-cli-rust` currently provides an executable, and `wesley-cli` has zero runtime dependencies._
 
-Two architectural constraints from [AGENTS.md](../../AGENTS.md) and RFC 0001[^1] govern any binary design: `wesley-cli` must never parse GraphQL SDL a second time, and target emitters must never re-interpret L1 directives. A unified executable therefore sits *above* `wesley-core` (SDL -> L1 IR), `wesley-cli-lowering` (L1 IR -> `CanonV1`), and the target emitter libraries (`wesley-cli-rust` and `wesley-cli-typescript`), passing one validated `CanonV1` artifact to the chosen backend.
+Two architectural constraints from [AGENTS.md](../../AGENTS.md) and RFC 0001[^1] govern any binary design: `wesley-cli` must never parse GraphQL SDL a second time, and target emitters must never re-interpret L1 directives. A unified executable therefore sits _above_ `wesley-core` (SDL -> L1 IR), `wesley-cli-lowering` (L1 IR -> `CanonV1`), and the target emitter libraries (`wesley-cli-rust` and `wesley-cli-typescript`), passing one validated `CanonV1` artifact to the chosen backend.
 
 ## Options considered
 
@@ -214,12 +215,12 @@ The parent repository `flyingrobots/wesley` already solved the same library-vers
 
 The factual claims in this ADR rest on the repository files checked at commit `d1b0b5e` and the three references below.
 
-[^1]: J. Ross, "RFC 0001 — Wesley CLI Canon," *flyingrobots/wesley*, 2026. [Online]. Available: https://github.com/flyingrobots/wesley/blob/main/docs/rfc/0001-wesley-cli.md. Supports the `wesley.cli.canon/v1` architecture, single-parse lowering rule, and unified generator goals.
-[^2]: J. Ross, "ADR 0001 — Adopt Wesley CLI Canon," *flyingrobots/wesley*, 2026. [Online]. Available: https://github.com/flyingrobots/wesley/blob/main/docs/adr/ADR-0001-adopt-wesley-cli-canon.md. Supports the repository ownership split between `flyingrobots/wesley` (`wesley-bin`, `wesley-cli-canon`) and `flyingrobots/wesley-cli`.
-[^3]: J. Ross, "Prepare the workspace crates for their first crates.io release (flyingrobots/wesley-cli#20)," *GitHub Issues*, 2026-12-10. [Online]. Available: https://github.com/flyingrobots/wesley-cli/issues/20. Supports the 12 historical `wesley-cli` releases (`0.0.2`..`0.4.0-alpha.2`), the `0.2.0` plain `cargo install` behavior, and the `0.5.0-alpha.1` version decision.
+[^1]: J. Ross, "RFC 0001 — Wesley CLI Canon," _flyingrobots/wesley_, 2026. [Online]. Available: <https://github.com/flyingrobots/wesley/blob/main/docs/rfc/0001-wesley-cli.md>. Supports the `wesley.cli.canon/v1` architecture, single-parse lowering rule, and unified generator goals.
+[^2]: J. Ross, "ADR 0001 — Adopt Wesley CLI Canon," _flyingrobots/wesley_, 2026. [Online]. Available: <https://github.com/flyingrobots/wesley/blob/main/docs/adr/ADR-0001-adopt-wesley-cli-canon.md>. Supports the repository ownership split between `flyingrobots/wesley` (`wesley-bin`, `wesley-cli-canon`) and `flyingrobots/wesley-cli`.
+[^3]: J. Ross, "Prepare the workspace crates for their first crates.io release (flyingrobots/wesley-cli#20)," _GitHub Issues_, 2026-12-10. [Online]. Available: <https://github.com/flyingrobots/wesley-cli/issues/20>. Supports the 12 historical `wesley-cli` releases (`0.0.2`..`0.4.0-alpha.2`), the `0.2.0` plain `cargo install` behavior, and the `0.5.0-alpha.1` version decision.
 
 Every repository path and Cargo dependency cited in this document was verified directly against the workspace at commit `d1b0b5e`.
 
 ### Colophon
 
-This draft ADR was authored on 2026-12-14 by Gemini 3.1 Pro (Antigravity) for maintainer James Ross against `flyingrobots/wesley-cli` commit `d1b0b5e` (`flyingrobots/wesley-cli#32`). It follows the house Markdown and documentation standards (`wide-md --check` clean, house YAML frontmatter, captioned figures/tables/listings, unwrapped paragraphs). Human editorial review, architectural sign-off, and merge are still pending.
+This ADR was originally authored on 2026-12-14 by Gemini 3.1 Pro (Antigravity) for maintainer James Ross against `flyingrobots/wesley-cli` commit `d1b0b5e` (`flyingrobots/wesley-cli#32`), accepted and merged in PR `#59`, and implemented in PR `#76` (`flyingrobots/wesley-cli#47`). Its status and metadata were updated on 2026-12-15 by Gemini 3.1 Pro (Antigravity) to reflect acceptance (`wide-md --check` clean, `markdownlint-cli2` clean, house YAML frontmatter, captioned figures/tables/listings, unwrapped paragraphs). Human editorial review of the 2026-12-15 status update is pending.

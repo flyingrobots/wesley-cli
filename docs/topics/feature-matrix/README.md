@@ -5,10 +5,10 @@ summary: Source-cited living reference comparing implemented, partial, mock-only
 type: reference
 audience: Wesley CLI maintainers and target emitter authors
 visibility: public
-authors: [James Ross, Gemini 4 Neon]
+authors: [James Ross, Gemini 4 Neon, Gemini 3.1 Pro]
 created: 2026-12-14T09:10:00-08:00
-updated: 2026-12-14T19:15:00-08:00
-related: [../../README.md, ../README.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#38, flyingrobots/wesley-cli#39, flyingrobots/wesley-cli#42, flyingrobots/wesley-cli#43, flyingrobots/wesley-cli#44, flyingrobots/wesley-cli#45, flyingrobots/wesley-cli#47, flyingrobots/wesley-cli#56]
+updated: 2026-12-15T00:55:00-08:00
+related: [../../../README.md, ../../README.md, ../consumer-migration/README.md, ../../adr/ADR-0002-unified-cli-generator.md, flyingrobots/wesley-cli#28, flyingrobots/wesley-cli#38, flyingrobots/wesley-cli#39, flyingrobots/wesley-cli#42, flyingrobots/wesley-cli#43, flyingrobots/wesley-cli#44, flyingrobots/wesley-cli#45, flyingrobots/wesley-cli#47, flyingrobots/wesley-cli#56]
 ---
 
 # Wesley CLI feature matrix
@@ -93,3 +93,11 @@ Every new language backend (`wesley-cli-python`, `wesley-cli-go`, and future tar
 3. Cite the exact test file or corpus runner that verifies each **Implemented** cell, and label any test double **Mock-only** until a real pinned integration witness replaces it.
 
 Updating this page in the same pull request as each capability change keeps the matrix accurate for downstream consumers and future emitter authors.
+
+## Appendices
+
+The appendix below records how this living reference was updated and verified.
+
+### Colophon
+
+This reference page was last updated on 2026-12-15 by Gemini 3.1 Pro (Antigravity) alongside prior contributions by James Ross and Gemini 4 Neon against `flyingrobots/wesley-cli` `main`. It follows the house Markdown and documentation standards (`wide-md --check` clean, `markdownlint-cli2` clean, house YAML frontmatter, captioned tables, verified relative links). Human editorial review of the 2026-12-15 documentation conformance update is pending.
