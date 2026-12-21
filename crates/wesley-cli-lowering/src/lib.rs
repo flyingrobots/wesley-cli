@@ -13,7 +13,8 @@ pub use error::LoweringError;
 
 use directives::{
     ParsedCliCommand, check_non_cli_type_directives, parse_cli_command, parse_cli_result,
-    parse_cli_tool, parse_exclusive, parse_flag, parse_pos, validate_directive_definitions,
+    parse_cli_tool, parse_exclusive, parse_flag, parse_parley_vous_message, parse_pos,
+    validate_directive_definitions,
 };
 use std::collections::BTreeMap;
 use types::{collect_reachable_types, lower_arg_type, lower_flag_default};
@@ -50,6 +51,7 @@ pub fn lower_ir(ir: &WesleyIR) -> Result<CanonV1, LoweringError> {
     }
 
     let mut cli_results_by_type: BTreeMap<String, ResultSpec> = BTreeMap::new();
+    let mut parley_messages_by_type: BTreeMap<String, ResultSpec> = BTreeMap::new();
     let mut command_types: Vec<(&TypeDefinition, ParsedCliCommand)> = Vec::new();
 
     for ty in &ir.types {
@@ -59,22 +61,27 @@ pub fn lower_ir(ir: &WesleyIR) -> Result<CanonV1, LoweringError> {
         } else if ty.kind == TypeKind::Object && ty.directives.contains_key("cliResult") {
             let spec = parse_cli_result(ty)?;
             cli_results_by_type.insert(ty.name.clone(), spec);
+        } else if ty.kind == TypeKind::Object && ty.directives.contains_key("parley_vous_message") {
+            let spec = parse_parley_vous_message(ty)?;
+            parley_messages_by_type.insert(ty.name.clone(), spec);
         } else {
             check_non_cli_type_directives(ty)?;
         }
     }
 
+    let mut emits_ctx = EmittedResults {
+        cli_results: &cli_results_by_type,
+        parley_messages: &parley_messages_by_type,
+        used_parley: BTreeMap::new(),
+    };
     let mut commands = Vec::with_capacity(command_types.len());
     for (ty, parsed_cmd) in command_types {
-        commands.push(lower_command(
-            ty,
-            parsed_cmd,
-            &type_index,
-            &cli_results_by_type,
-        )?);
+        commands.push(lower_command(ty, parsed_cmd, &type_index, &mut emits_ctx)?);
     }
 
-    let results: Vec<ResultSpec> = cli_results_by_type.into_values().collect();
+    let used_parley = emits_ctx.used_parley;
+    let mut results: Vec<ResultSpec> = cli_results_by_type.into_values().collect();
+    results.extend(used_parley.into_values());
     let types = collect_reachable_types(ir, &commands, &results, &type_index)?;
 
     let canon = CanonV1 {
@@ -88,11 +95,17 @@ pub fn lower_ir(ir: &WesleyIR) -> Result<CanonV1, LoweringError> {
     Ok(validate_canon(&canon)?)
 }
 
+struct EmittedResults<'a> {
+    cli_results: &'a BTreeMap<String, ResultSpec>,
+    parley_messages: &'a BTreeMap<String, ResultSpec>,
+    used_parley: BTreeMap<String, ResultSpec>,
+}
+
 fn lower_command(
     ty: &TypeDefinition,
     parsed: ParsedCliCommand,
     type_index: &BTreeMap<&str, &TypeDefinition>,
-    cli_results_by_type: &BTreeMap<String, ResultSpec>,
+    emits_ctx: &mut EmittedResults<'_>,
 ) -> Result<CommandSpec, LoweringError> {
     let mut positionals = Vec::new();
     let mut flags = Vec::new();
@@ -182,12 +195,19 @@ fn lower_command(
         .emits
         .into_iter()
         .map(|target| {
-            let spec = cli_results_by_type.get(&target).ok_or_else(|| {
-                LoweringError::UnresolvedResultType {
+            let spec = if let Some(spec) = emits_ctx.cli_results.get(&target) {
+                spec
+            } else if let Some(spec) = emits_ctx.parley_messages.get(&target) {
+                emits_ctx
+                    .used_parley
+                    .entry(target.clone())
+                    .or_insert_with(|| spec.clone())
+            } else {
+                return Err(LoweringError::UnresolvedResultType {
                     command: parsed.id.clone(),
                     target,
-                }
-            })?;
+                });
+            };
             Ok(ResultRef {
                 id: spec.id.clone(),
                 version: spec.version.clone(),

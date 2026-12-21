@@ -573,8 +573,7 @@ fn rejects_unresolved_emits_and_unreferenced_results() {
 #[test]
 fn lowers_command_emitting_parley_vous_message_and_mixed_cli_result() {
     let mut ir = minimal_ir();
-    ir["types"][0]["directives"]["cliCommand"]["emits"] =
-        json!(["CliSummary", "RepoObserved"]);
+    ir["types"][0]["directives"]["cliCommand"]["emits"] = json!(["CliSummary", "RepoObserved"]);
     ir["types"].as_array_mut().unwrap().push(json!({
         "name": "Int64",
         "kind": "SCALAR",
@@ -624,13 +623,19 @@ fn lowers_command_emitting_parley_vous_message_and_mixed_cli_result() {
         ]
     }));
 
-    let canon = lower_ir(&parse_ir(ir)).expect("lowering both @cliResult and @parley_vous_message should succeed");
+    let canon = lower_ir(&parse_ir(ir))
+        .expect("lowering both @cliResult and @parley_vous_message should succeed");
     assert_eq!(canon.commands[0].emits.len(), 2);
-    assert_eq!(canon.commands[0].emits[0].id, "demo.summary");
-    assert_eq!(canon.commands[0].emits[0].version, "1.0.0");
-    assert_eq!(canon.commands[0].emits[1].id, "demo.repo");
-    assert_eq!(canon.commands[0].emits[1].version, "1.2.0");
-    assert!(canon.results.iter().any(|r| r.id == "demo.repo" && r.version == "1.2.0" && r.root_type == "RepoObserved"));
+    assert_eq!(canon.commands[0].emits[0].id, "demo.repo");
+    assert_eq!(canon.commands[0].emits[0].version, "1.2.0");
+    assert_eq!(canon.commands[0].emits[1].id, "demo.summary");
+    assert_eq!(canon.commands[0].emits[1].version, "1.0.0");
+    assert!(
+        canon
+            .results
+            .iter()
+            .any(|r| r.id == "demo.repo" && r.version == "1.2.0" && r.root_type == "RepoObserved")
+    );
 }
 
 #[test]
