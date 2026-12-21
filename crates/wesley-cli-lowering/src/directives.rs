@@ -135,6 +135,13 @@ pub(crate) fn parse_cli_command(ty: &TypeDefinition) -> Result<ParsedCliCommand,
 
 pub(crate) fn parse_cli_result(ty: &TypeDefinition) -> Result<ResultSpec, LoweringError> {
     let site = format!("type `{}`", ty.name);
+    if ty.directives.contains_key("parley_vous_message") {
+        return Err(LoweringError::InvalidDirectiveTarget {
+            directive: "cliResult".to_owned(),
+            site,
+            detail: "type cannot carry both @cliResult and @parley_vous_message".to_owned(),
+        });
+    }
     for key in ty.directives.keys() {
         if key != "cliResult" {
             return Err(LoweringError::UnknownDirective {
@@ -157,6 +164,40 @@ pub(crate) fn parse_cli_result(ty: &TypeDefinition) -> Result<ResultSpec, Loweri
     Ok(ResultSpec {
         id: required_string(obj, "id", "cliResult", &site)?,
         version: required_string(obj, "version", "cliResult", &site)?,
+        root_type: ty.name.clone(),
+    })
+}
+
+pub(crate) fn parse_parley_vous_message(ty: &TypeDefinition) -> Result<ResultSpec, LoweringError> {
+    let site = format!("type `{}`", ty.name);
+    if ty.directives.contains_key("cliResult") {
+        return Err(LoweringError::InvalidDirectiveTarget {
+            directive: "parley_vous_message".to_owned(),
+            site,
+            detail: "type cannot carry both @cliResult and @parley_vous_message".to_owned(),
+        });
+    }
+    for key in ty.directives.keys() {
+        if CLI_DIRECTIVES.contains(&key.as_str()) {
+            return Err(LoweringError::InvalidDirectiveTarget {
+                directive: key.clone(),
+                site,
+                detail: format!("@{key} is not valid on @parley_vous_message `{}`", ty.name),
+            });
+        }
+    }
+    let raw = ty.directives.get("parley_vous_message").ok_or_else(|| {
+        LoweringError::InvalidDirectiveTarget {
+            directive: "parley_vous_message".to_owned(),
+            site: site.clone(),
+            detail: "missing @parley_vous_message directive".to_owned(),
+        }
+    })?;
+    let obj = expect_object(raw, "parley_vous_message", &site)?;
+
+    Ok(ResultSpec {
+        id: required_string(obj, "id", "parley_vous_message", &site)?,
+        version: required_string(obj, "version", "parley_vous_message", &site)?,
         root_type: ty.name.clone(),
     })
 }

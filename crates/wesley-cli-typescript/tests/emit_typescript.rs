@@ -1098,3 +1098,44 @@ fn rejects_ts_reserved_and_colliding_type_names() {
         "unexpected error: {err}"
     );
 }
+
+#[test]
+fn emits_parley_vous_message_and_cli_result_in_parley_tool() {
+    let mut canon = load_canon("canon/positive/qw.canon.json");
+    canon.results.push(wesley_cli_canon::ResultSpec {
+        id: "qw.repo.observed".to_owned(),
+        version: "1.2.0".to_owned(),
+        root_type: "RepoObserved".to_owned(),
+    });
+    canon.types.push(wesley_cli_canon::TypeDef::Object(
+        wesley_cli_canon::ObjectDef {
+            name: "RepoObserved".to_owned(),
+            description: None,
+            fields: vec![wesley_cli_canon::ObjectFieldDef {
+                name: "stars".to_owned(),
+                field_type: wesley_cli_canon::TypeRef::Scalar {
+                    name: wesley_cli_canon::ScalarKind::Int,
+                    nullable: false,
+                },
+                description: None,
+            }],
+        },
+    ));
+    canon.commands[0].emits.push(wesley_cli_canon::ResultRef {
+        id: "qw.repo.observed".to_owned(),
+        version: "1.2.0".to_owned(),
+    });
+
+    let bundle = emit_typescript_with_options(
+        &canon,
+        TypeScriptEmitOptions {
+            zod: false,
+            parley_vous: true,
+        },
+    )
+    .expect("emit typescript with parley-vous");
+    assert!(bundle.schemas_ts.contains("qw.repo.observed"));
+    let parley_ts = bundle.parley_ts.as_deref().expect("cli.parley.ts");
+    assert!(parley_ts.contains("qw.repo.observed"));
+    assert!(parley_ts.contains("1.2.0"));
+}

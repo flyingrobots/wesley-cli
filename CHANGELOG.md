@@ -4,6 +4,7 @@ All notable changes to `wesley-cli` are documented in this file.
 
 ## Unreleased
 
+- Allowed `@cliCommand(emits: [...])` in `wesley-cli-lowering` to reference `@parley_vous_message` object types alongside `@cliResult` types, rejecting any type that carries both directives (`flyingrobots/wesley-cli#82`).
 - Added unified `wesley-cli` executable in `crates/wesley-cli-bin` implementing `wesley-cli generate` and offline non-mutating `wesley-cli check` across `--target rust` and `--target typescript` (with `--parley-vous`, TypeScript-only `--zod` with fail-closed rejection on Rust, JSON Lines output with `schemas/message.json` and `--human`/`--humanize`, and offline `wesley_cli_typescript::check_dir`) while keeping `crates/wesley-cli` zero-dependency and `wesley-cli-rust` backward-compatible (`flyingrobots/wesley-cli#47`).
 - Added `wesley-cli-rust` to generate standalone bindings for local commands. The generator emits a JSON source event by default. Use `--human` for raw Rust or `-o FILE` to write the module. The optional `--parley-vous` mode binds command effects and versioned result schemas to native writer declarations (`flyingrobots/wesley-cli#26`).
 

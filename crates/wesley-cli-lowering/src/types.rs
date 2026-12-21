@@ -211,7 +211,7 @@ pub(crate) fn collect_reachable_types(
             }
             TypeKind::Object => {
                 for dir in def.directives.keys() {
-                    if dir != "cliResult" {
+                    if dir != "cliResult" && !dir.starts_with("parley_vous_") {
                         return Err(LoweringError::UnknownDirective {
                             directive: dir.clone(),
                             site: format!("object `{}`", def.name),
@@ -221,11 +221,13 @@ pub(crate) fn collect_reachable_types(
                 let mut fields = Vec::with_capacity(def.fields.len());
                 for field in &def.fields {
                     let field_site = format!("field `{}.{}`", def.name, field.name);
-                    if let Some(dir) = field.directives.keys().next() {
-                        return Err(LoweringError::UnknownDirective {
-                            directive: dir.clone(),
-                            site: field_site,
-                        });
+                    for dir in field.directives.keys() {
+                        if !dir.starts_with("parley_vous_") {
+                            return Err(LoweringError::UnknownDirective {
+                                directive: dir.clone(),
+                                site: field_site,
+                            });
+                        }
                     }
                     let field_type = lower_result_type_ref(
                         &field.r#type,
@@ -295,6 +297,15 @@ fn lower_result_type_ref(
                 }
                 TypeRef::Enum {
                     name: other.to_owned(),
+                    nullable: leaf_nullable,
+                }
+            }
+            Some(def)
+                if def.kind == TypeKind::Scalar
+                    && def.directives.contains_key("parley_vous_int64") =>
+            {
+                TypeRef::Scalar {
+                    name: ScalarKind::Int,
                     nullable: leaf_nullable,
                 }
             }
