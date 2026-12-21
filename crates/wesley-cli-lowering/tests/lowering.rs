@@ -569,3 +569,88 @@ fn rejects_unresolved_emits_and_unreferenced_results() {
         Err(LoweringError::Canon(CanonError::InvalidContract { .. }))
     ));
 }
+
+#[test]
+fn lowers_command_emitting_parley_vous_message_and_mixed_cli_result() {
+    let mut ir = minimal_ir();
+    ir["types"][0]["directives"]["cliCommand"]["emits"] =
+        json!(["CliSummary", "RepoObserved"]);
+    ir["types"].as_array_mut().unwrap().push(json!({
+        "name": "Int64",
+        "kind": "SCALAR",
+        "directives": { "parley_vous_int64": {} },
+        "fields": []
+    }));
+    ir["types"].as_array_mut().unwrap().push(json!({
+        "name": "SchemaRef",
+        "kind": "OBJECT",
+        "directives": { "parley_vous_closed": {} },
+        "fields": [
+            { "name": "id", "type": { "base": "String", "nullable": false, "isList": false }, "directives": {} },
+            { "name": "version", "type": { "base": "String", "nullable": false, "isList": false }, "directives": {} }
+        ]
+    }));
+    ir["types"].as_array_mut().unwrap().push(json!({
+        "name": "CliSummary",
+        "kind": "OBJECT",
+        "directives": { "cliResult": { "id": "demo.summary", "version": "1.0.0" } },
+        "fields": [
+            { "name": "ok", "type": { "base": "Boolean", "nullable": false, "isList": false }, "directives": {} }
+        ]
+    }));
+    ir["types"].as_array_mut().unwrap().push(json!({
+        "name": "RepoObserved",
+        "kind": "OBJECT",
+        "directives": {
+            "parley_vous_message": { "id": "demo.repo", "version": "1.2.0", "title": "repo" },
+            "parley_vous_closed": {}
+        },
+        "fields": [
+            {
+                "name": "event",
+                "type": { "base": "String", "nullable": false, "isList": false },
+                "directives": { "parley_vous_const": { "string": "result" } }
+            },
+            {
+                "name": "t",
+                "type": { "base": "Int64", "nullable": false, "isList": false },
+                "directives": { "parley_vous_minimum": { "value": 0 } }
+            },
+            {
+                "name": "_schema",
+                "type": { "base": "SchemaRef", "nullable": false, "isList": false },
+                "directives": { "parley_vous_message_ref": {} }
+            }
+        ]
+    }));
+
+    let canon = lower_ir(&parse_ir(ir)).expect("lowering both @cliResult and @parley_vous_message should succeed");
+    assert_eq!(canon.commands[0].emits.len(), 2);
+    assert_eq!(canon.commands[0].emits[0].id, "demo.summary");
+    assert_eq!(canon.commands[0].emits[0].version, "1.0.0");
+    assert_eq!(canon.commands[0].emits[1].id, "demo.repo");
+    assert_eq!(canon.commands[0].emits[1].version, "1.2.0");
+    assert!(canon.results.iter().any(|r| r.id == "demo.repo" && r.version == "1.2.0" && r.root_type == "RepoObserved"));
+}
+
+#[test]
+fn rejects_type_carrying_both_cli_result_and_parley_vous_message() {
+    let mut ir = minimal_ir();
+    ir["types"][0]["directives"]["cliCommand"]["emits"] = json!(["DualOut"]);
+    ir["types"].as_array_mut().unwrap().push(json!({
+        "name": "DualOut",
+        "kind": "OBJECT",
+        "directives": {
+            "cliResult": { "id": "demo.dual", "version": "1.0.0" },
+            "parley_vous_message": { "id": "demo.dual", "version": "1.0.0" }
+        },
+        "fields": [
+            { "name": "ok", "type": { "base": "Boolean", "nullable": false, "isList": false }, "directives": {} }
+        ]
+    }));
+
+    assert!(matches!(
+        lower_ir(&parse_ir(ir)),
+        Err(LoweringError::InvalidDirectiveTarget { .. })
+    ));
+}
