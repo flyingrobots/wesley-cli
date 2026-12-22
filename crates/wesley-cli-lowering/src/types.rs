@@ -309,6 +309,25 @@ fn lower_result_type_ref(
                     nullable: leaf_nullable,
                 }
             }
+            Some(def)
+                if def.kind == TypeKind::Scalar
+                    && def.directives.contains_key("parley_vous_scalar") =>
+            {
+                let kind = match def
+                    .directives
+                    .get("parley_vous_scalar")
+                    .and_then(|v| v.get("json"))
+                    .and_then(serde_json::Value::as_str)
+                {
+                    Some("integer") => ScalarKind::Int,
+                    Some("boolean") => ScalarKind::Boolean,
+                    _ => ScalarKind::String,
+                };
+                TypeRef::Scalar {
+                    name: kind,
+                    nullable: leaf_nullable,
+                }
+            }
             Some(def) if def.kind == TypeKind::Object => {
                 if visited.insert(other.to_owned()) {
                     queue.push(other.to_owned());

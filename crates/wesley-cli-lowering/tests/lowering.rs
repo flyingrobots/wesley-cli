@@ -659,3 +659,34 @@ fn rejects_type_carrying_both_cli_result_and_parley_vous_message() {
         Err(LoweringError::InvalidDirectiveTarget { .. })
     ));
 }
+
+#[test]
+fn lowers_parley_vous_scalar_field_in_message_result() {
+    let mut ir = minimal_ir();
+    ir["types"][0]["directives"]["cliCommand"]["emits"] = json!(["ClaimOut"]);
+    ir["types"].as_array_mut().unwrap().push(json!({
+        "name": "JSON",
+        "kind": "SCALAR",
+        "directives": { "parley_vous_scalar": { "json": "any" } },
+        "fields": []
+    }));
+    ir["types"].as_array_mut().unwrap().push(json!({
+        "name": "ClaimOut",
+        "kind": "OBJECT",
+        "directives": {
+            "parley_vous_message": { "id": "demo.claim", "version": "1.0.0", "title": "claim" },
+            "parley_vous_closed": {}
+        },
+        "fields": [
+            {
+                "name": "value",
+                "type": { "base": "JSON", "nullable": false, "isList": false },
+                "directives": {}
+            }
+        ]
+    }));
+
+    let canon = lower_ir(&parse_ir(ir)).expect("lowering @parley_vous_scalar field should succeed");
+    assert_eq!(canon.commands[0].emits.len(), 1);
+    assert_eq!(canon.commands[0].emits[0].id, "demo.claim");
+}
